@@ -255,8 +255,10 @@ function selectSort(option: SortOption, close: () => void): void {
 .ghead__sort {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  height: 38px;
+  /* Same height as the view toggle next to it (4px padding + 24px buttons + border). */
+  height: 34px;
   padding: 0 12px;
   border-radius: var(--radius-m);
   color: var(--color-text2);
@@ -346,9 +348,12 @@ function selectSort(option: SortOption, close: () => void): void {
     gap: 2px;
     padding: 0 8px;
   }
+  /* Icon only here: a square matching the compact toggle (3px padding + 24px + border). */
   .ghead__sort {
-    padding: 0 8px;
-    gap: 4px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    gap: 0;
   }
   .ghead__sort-chev {
     display: none;

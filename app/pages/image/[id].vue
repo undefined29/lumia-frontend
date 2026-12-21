@@ -90,6 +90,10 @@ function goTo(target: string | null, step: 'prev' | 'next'): void {
 }
 const goPrev = (): void => goTo(prevId.value, 'prev')
 const goNext = (): void => goTo(nextId.value, 'next')
+// The arrow links navigate by themselves; only remember the direction.
+const markStep = (step: 'prev' | 'next'): void => {
+  lastStep = step
+}
 
 function isTypingTarget(el: EventTarget | null): boolean {
   const node = el as HTMLElement | null
@@ -614,7 +618,7 @@ useSeoMeta({
             class="ip__step ip__step--prev"
             :aria-label="t('image.previous')"
             :title="`${t('image.previous')} (←)`"
-            @click="lastStep = 'prev'"
+            @click="markStep('prev')"
           >
             <LIcon name="chevL" :size="20" />
           </NuxtLink>
@@ -625,7 +629,7 @@ useSeoMeta({
             class="ip__step ip__step--next"
             :aria-label="t('image.next')"
             :title="`${t('image.next')} (→)`"
-            @click="lastStep = 'next'"
+            @click="markStep('next')"
           >
             <LIcon name="chevR" :size="20" />
           </NuxtLink>

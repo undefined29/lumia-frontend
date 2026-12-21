@@ -373,10 +373,10 @@ function animeGradient(hue: number): string {
                   : { background: avatarGradient(userHue(modelValue.authorId ?? '')) }
               "
             >
-              <img
+              <LSmallImg
                 v-if="selectedUser?.avatarUrl"
                 :src="selectedUser.avatarUrl"
-                alt=""
+                :size="20"
                 class="avatar-img"
               />
               <template v-else>{{ modelValue.authorLabel.replace('@', '').charAt(0) }}</template>
@@ -427,7 +427,7 @@ function animeGradient(hue: number): string {
               class="opt__avatar"
               :style="u.avatarUrl ? undefined : { background: avatarGradient(userHue(u.id)) }"
             >
-              <img v-if="u.avatarUrl" :src="u.avatarUrl" alt="" class="avatar-img" />
+              <LSmallImg v-if="u.avatarUrl" :src="u.avatarUrl" :size="26" class="avatar-img" />
               <template v-else>{{ u.name.charAt(0) }}</template>
             </span>
             <span class="opt__label">{{ u.name }}</span>
@@ -456,10 +456,10 @@ function animeGradient(hue: number): string {
                   : { background: avatarGradient(selectedChar?.hue ?? 200) }
               "
             >
-              <img
+              <LSmallImg
                 v-if="selectedChar?.avatarUrl"
                 :src="selectedChar.avatarUrl"
-                alt=""
+                :size="20"
                 class="avatar-img"
               />
               <template v-else>{{ modelValue.characterLabel.charAt(0) }}</template>
@@ -511,7 +511,7 @@ function animeGradient(hue: number): string {
               class="opt__avatar"
               :style="c.avatarUrl ? undefined : { background: avatarGradient(c.hue) }"
             >
-              <img v-if="c.avatarUrl" :src="c.avatarUrl" alt="" class="avatar-img" />
+              <LSmallImg v-if="c.avatarUrl" :src="c.avatarUrl" :size="26" class="avatar-img" />
               <template v-else>{{ c.displayName.charAt(0) }}</template>
             </span>
             <span class="opt__label">{{ c.displayName }}</span>

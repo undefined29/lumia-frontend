@@ -27,7 +27,7 @@ const fontSize = computed(() => Math.round(props.size * 0.45))
       fontSize: `${fontSize}px`,
     }"
   >
-    <img v-if="src" :src="src" :alt="name" class="avatar__img" />
+    <LSmallImg v-if="src" :src="src" :size="size" :alt="name" class="avatar__img" />
     <span v-else aria-hidden="true">{{ initial }}</span>
   </span>
 </template>

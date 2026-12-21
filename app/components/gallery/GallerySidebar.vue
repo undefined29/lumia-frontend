@@ -68,7 +68,8 @@ async function resolveCharacterAvatars(views: CharacterView[]): Promise<void> {
 }
 
 async function loadCharacters(): Promise<void> {
-  const rows = await api.listCharacters()
+  // Backend returns the most used characters first; 50 is its page maximum.
+  const rows = await api.listCharacters({ limit: 50 })
   const views = rows.map((c) => toCharacterView(c))
   await resolveCharacterAvatars(views)
   characters.value = [...views]
@@ -503,6 +504,7 @@ function animeGradient(hue: number): string {
             type="button"
             class="opt"
             :class="{ 'opt--active': c.tagName === modelValue.characterTag }"
+            :title="c.tagName"
             @click="(pickCharacter(c), close())"
           >
             <span
@@ -513,7 +515,8 @@ function animeGradient(hue: number): string {
               <template v-else>{{ c.displayName.charAt(0) }}</template>
             </span>
             <span class="opt__label">{{ c.displayName }}</span>
-            <span class="opt__hint mono">{{ c.tagName }}</span>
+            <!-- The backend sends COUNT(...) as a string: coerce before formatting. -->
+            <span class="opt__hint mono">{{ formatCount(Number(c.usedInCount), locale) }}</span>
           </button>
         </template>
       </LDropdown>

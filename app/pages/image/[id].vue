@@ -4,7 +4,7 @@ import type { TagCategory } from '~/types/tag'
 import type { TagView, CharacterView } from '~/types/view'
 import type { PatchTagAdd } from '~/types/image'
 import { orderedTagGroups } from '~/utils/tags'
-import { hueStageBackdrop, hueGradient, hueFromId } from '~/utils/hue'
+import { hueStageBackdrop, hueFromId } from '~/utils/hue'
 import type { UserResponseDto } from '~/types/user'
 import {
   formatDate,
@@ -42,15 +42,6 @@ const baseCdnUrl = config.public.baseCdnUrl as string
 
 const id = computed(() => String(route.params.id))
 
-const fullEl = ref<HTMLImageElement | null>(null)
-const fullLoaded = ref(false)
-watch(id, () => {
-  fullLoaded.value = false
-})
-onMounted(() => {
-  if (fullEl.value?.complete && fullEl.value.naturalWidth > 0) fullLoaded.value = true
-})
-
 const galleryNav = useGalleryNavStore()
 const imageReady = ref(false)
 const { prevId, nextId } = useImageNeighbors(id, imageReady)
@@ -82,18 +73,40 @@ watch(
 
 // ── Previous / next ──────────────────────────────────────────────────────────
 // replace(), not push(): "Back" should return to the gallery, not walk every image.
-let lastStep: 'prev' | 'next' = 'next'
-function goTo(target: string | null, step: 'prev' | 'next'): void {
+type Step = 'prev' | 'next'
+let lastStep: Step = 'next'
+// Direction of the stage animation for the image change in flight; null when
+// the id changed some other way (browser history), which just cross-fades.
+const slideDir = ref<Step | null>(null)
+let stepPending = false
+function goTo(target: string | null, step: Step): void {
   if (!target) return
-  lastStep = step
+  markStep(step)
   void router.replace(localePath(`/image/${target}`))
 }
 const goPrev = (): void => goTo(prevId.value, 'prev')
 const goNext = (): void => goTo(nextId.value, 'next')
 // The arrow links navigate by themselves; only remember the direction.
-const markStep = (step: 'prev' | 'next'): void => {
+function markStep(step: Step): void {
   lastStep = step
+  slideDir.value = step
+  stepPending = true
 }
+watch(id, () => {
+  if (!stepPending) slideDir.value = null
+  stepPending = false
+})
+// Reset the swipe offset in the same render that swaps the frame: the outgoing
+// frame is no longer patched once it starts leaving, so it keeps the offset it
+// was dragged to and slides on from there; the incoming one starts centred.
+watch(
+  () => data.value?.id,
+  () => {
+    dragX.value = 0
+    dragging.value = false
+  },
+)
+const stageTransition = computed(() => (slideDir.value ? `ip-slide-${slideDir.value}` : 'ip-fade'))
 
 function isTypingTarget(el: EventTarget | null): boolean {
   const node = el as HTMLElement | null
@@ -113,22 +126,63 @@ function onKeydown(e: KeyboardEvent): void {
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
-// Horizontal swipe on the stage (touch screens).
+// Horizontal swipe on the stage (touch screens): the image follows the finger,
+// then either slides away to the neighbour or springs back.
 const SWIPE_MIN_PX = 50
+const AXIS_LOCK_PX = 8
+const dragX = ref(0)
+const dragging = ref(false)
 let swipeStart: { x: number; y: number } | null = null
+let swipeAxis: 'x' | 'y' | null = null
 function onStageTouchStart(e: TouchEvent): void {
   const touch = e.touches[0]
   swipeStart = e.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null
+  swipeAxis = null
+}
+function onStageTouchMove(e: TouchEvent): void {
+  const touch = e.touches[0]
+  if (!swipeStart || !touch) return
+  if (e.touches.length > 1) {
+    // Pinch: not a swipe.
+    onStageTouchCancel()
+    return
+  }
+  const dx = touch.clientX - swipeStart.x
+  const dy = touch.clientY - swipeStart.y
+  if (!swipeAxis) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < AXIS_LOCK_PX) return
+    swipeAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+  }
+  if (swipeAxis !== 'x') return
+  // Rubber-band when there is nothing to go to on that side.
+  const blocked = dx < 0 ? !nextId.value : !prevId.value
+  dragging.value = true
+  dragX.value = blocked ? dx * 0.25 : dx
 }
 function onStageTouchEnd(e: TouchEvent): void {
   const touch = e.changedTouches[0]
-  if (!swipeStart || !touch) return
-  const dx = touch.clientX - swipeStart.x
-  const dy = touch.clientY - swipeStart.y
+  const start = swipeStart
+  const axis = swipeAxis
   swipeStart = null
-  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return
-  if (dx < 0) goNext()
-  else goPrev()
+  swipeAxis = null
+  if (!start || !touch || axis !== 'x') {
+    onStageTouchCancel()
+    return
+  }
+  const dx = touch.clientX - start.x
+  const target = dx < 0 ? nextId.value : prevId.value
+  if (Math.abs(dx) < SWIPE_MIN_PX || !target) {
+    onStageTouchCancel()
+    return
+  }
+  // Keep the dragged offset: the outgoing frame slides on from where it is.
+  goTo(target, dx < 0 ? 'next' : 'prev')
+}
+function onStageTouchCancel(): void {
+  swipeStart = null
+  swipeAxis = null
+  dragging.value = false
+  dragX.value = 0
 }
 
 // Warm the browser cache with the full-size image the user is likely to open next.
@@ -609,7 +663,9 @@ useSeoMeta({
           class="ip__stage"
           :style="{ background: hueStageBackdrop(view.hue) }"
           @touchstart.passive="onStageTouchStart"
+          @touchmove.passive="onStageTouchMove"
           @touchend.passive="onStageTouchEnd"
+          @touchcancel.passive="onStageTouchCancel"
         >
           <NuxtLink
             v-if="prevId"
@@ -633,36 +689,15 @@ useSeoMeta({
           >
             <LIcon name="chevR" :size="20" />
           </NuxtLink>
-          <template v-if="view.url">
-            <img
-              v-if="view.thumbUrl"
-              :src="view.thumbUrl"
-              :width="view.width"
-              :height="view.height"
-              alt=""
-              aria-hidden="true"
-              class="ip__img ip__img--ph"
-              :class="{ 'ip__img--ph-hidden': fullLoaded }"
+          <Transition :name="stageTransition">
+            <ImageStageFrame
+              :key="view.id"
+              :view="view"
+              class="ip__frame-slot"
+              :class="{ 'ip__frame-slot--drag': dragging }"
+              :style="{ '--drag-x': `${dragX}px` }"
             />
-            <img
-              ref="fullEl"
-              :src="view.url"
-              :width="view.width"
-              :height="view.height"
-              :alt="view.seriesTitle ?? ''"
-              class="ip__img ip__img--full"
-              :class="{ 'ip__img--in': fullLoaded }"
-              loading="lazy"
-              decoding="async"
-              :draggable="false"
-              @load="fullLoaded = true"
-            />
-          </template>
-          <div
-            v-else
-            class="ip__frame"
-            :style="{ aspectRatio: String(view.aspectRatio), background: hueGradient(view.hue) }"
-          />
+          </Transition>
 
           <div class="ip__pill mono">
             <span>{{ padId(id) }}</span>
@@ -915,6 +950,8 @@ useSeoMeta({
   place-items: center;
   padding: 28px;
   overflow: hidden;
+  /* Horizontal drags are ours (swipe between images); vertical ones scroll. */
+  touch-action: pan-y pinch-zoom;
 }
 .ip__stage--skeleton {
   background: var(--color-bg2);
@@ -926,38 +963,59 @@ useSeoMeta({
 .ip__tags .ip__chips {
   margin-top: 12px;
 }
-.ip__img {
-  grid-area: 1 / 1;
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
-  min-width: 0;
-  min-height: 0;
-  object-fit: contain;
-  border-radius: var(--radius-m);
+/* The current image (ImageStageFrame). --drag-x follows the finger during a swipe. */
+.ip__frame-slot {
+  transform: translateX(var(--drag-x, 0px));
+  transition: transform 0.32s var(--ease-out);
+  will-change: transform;
 }
-.ip__img--full {
-  box-shadow: var(--shadow-modal);
+.ip__frame-slot--drag {
+  transition: none;
+}
+/* Image change: the outgoing frame leaves from wherever it was dragged to, the
+   incoming one comes in from the side it was asked for. */
+.ip-slide-next-enter-active,
+.ip-slide-next-leave-active,
+.ip-slide-prev-enter-active,
+.ip-slide-prev-leave-active {
+  transition:
+    transform 0.38s cubic-bezier(0.22, 0.8, 0.24, 1),
+    opacity 0.38s var(--ease-out);
+}
+.ip-slide-next-enter-from {
+  transform: translateX(28%);
   opacity: 0;
-  transition: opacity 0.5s var(--ease-out);
 }
-.ip__img--in {
-  opacity: 1;
+.ip-slide-next-leave-to {
+  transform: translateX(calc(var(--drag-x, 0px) - 28%));
+  opacity: 0;
 }
-.ip__img--ph {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  filter: blur(14px);
+.ip-slide-prev-enter-from {
+  transform: translateX(-28%);
+  opacity: 0;
+}
+.ip-slide-prev-leave-to {
+  transform: translateX(calc(var(--drag-x, 0px) + 28%));
+  opacity: 0;
+}
+.ip-fade-enter-active,
+.ip-fade-leave-active {
   transition: opacity 0.25s var(--ease-out);
-  /* Decorative low-res preview: never intercept the native "Copy image"
-     context menu, which would otherwise copy the thumbnail. */
-  pointer-events: none;
 }
-.ip__img--ph-hidden {
+.ip-fade-enter-from,
+.ip-fade-leave-to {
   opacity: 0;
-  transition: opacity 0.4s var(--ease-out) 0.45s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ip__frame-slot {
+    transform: none;
+  }
+  .ip-slide-next-enter-from,
+  .ip-slide-next-leave-to,
+  .ip-slide-prev-enter-from,
+  .ip-slide-prev-leave-to {
+    transform: none;
+  }
 }
 .ip__step {
   position: absolute;
@@ -1013,15 +1071,6 @@ useSeoMeta({
   .ip__step--next {
     right: 8px;
   }
-}
-.ip__frame {
-  position: relative;
-  width: min(100%, 70vh);
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: var(--radius-m);
-  overflow: hidden;
-  box-shadow: var(--shadow-modal);
 }
 .ip__pill {
   position: absolute;

@@ -9,7 +9,9 @@ export interface UseAsyncResourceOptions<T> {
   /**
    * Synchronously return already-known data (e.g. from a list cache). When it returns a
    * value, it is shown at once and the fetch revalidates it in the background, without
-   * going through the loading state.
+   * going through the loading state. Only used when the watched sources change (and on
+   * the first load): an explicit refresh() after a mutation must not bring back the
+   * cached copy from before it.
    */
   peek?: () => T | null | undefined
 }
@@ -40,12 +42,14 @@ export function useAsyncResource<T>(
   const error = shallowRef<Error | null>(null)
   let runToken = 0
 
-  async function refresh(): Promise<void> {
+  async function load(usePeek: boolean): Promise<void> {
     const token = ++runToken
-    const cached = options.peek?.()
+    // A manual refresh keeps what is on screen until the new data arrives.
+    const shown = !usePeek && status.value === 'success' ? data.value : null
+    const cached = shown ?? (usePeek ? options.peek?.() : null)
     error.value = null
     if (cached != null) {
-      data.value = cached
+      if (!shown) data.value = cached
       status.value = isEmpty(cached) ? 'empty' : 'success'
     } else {
       status.value = 'loading'
@@ -65,14 +69,15 @@ export function useAsyncResource<T>(
     }
   }
 
+  const refresh = (): Promise<void> => load(false)
   const isLoading = computed(() => status.value === 'loading')
 
   if (options.watch?.length) {
-    watch(options.watch, () => void refresh())
+    watch(options.watch, () => void load(true))
   }
 
   if (immediate) {
-    void refresh()
+    void load(true)
   }
 
   return { status, data, error, isLoading, refresh, retry: refresh }

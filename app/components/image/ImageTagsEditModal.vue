@@ -23,9 +23,12 @@ const categories = TAG_CATEGORIES
 const working = ref<TagView[]>([])
 const addingFor = ref<TagCategory | null>(null)
 
+// Start from the image's tags each time the dialog opens. Not on later changes
+// of props.tags: a background refresh of the page must not wipe the edits (or,
+// while saving, briefly bring back a tag that was just removed).
 watch(
-  () => [props.open, props.tags] as const,
-  ([isOpen]) => {
+  () => props.open,
+  (isOpen) => {
     if (!isOpen) return
     working.value = props.tags.map((tag) => ({ ...tag }))
     addingFor.value = null

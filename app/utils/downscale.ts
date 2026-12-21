@@ -5,9 +5,12 @@
 // the result as a blob URL.
 
 const cache = new Map<string, Promise<string | null>>()
-// Hosts that refused a CORS request: their images taint the canvas, so we
-// stop asking and show the original instead.
-const blockedOrigins = new Set<string>()
+
+// Per source origin: 'ok' once an image from it was read, 'blocked' once one
+// failed (no CORS, so the canvas would be tainted), or the pending first try.
+// Until the first try settles the other images of that origin wait for it, so a
+// host without CORS costs one failed request, not one per avatar.
+const originState = new Map<string, 'ok' | 'blocked' | Promise<void>>()
 
 function originOf(url: string): string {
   try {
@@ -15,6 +18,40 @@ function originOf(url: string): string {
   } catch {
     return ''
   }
+}
+
+async function throughOrigin(
+  origin: string,
+  job: () => Promise<string | null>,
+): Promise<string | null> {
+  const state = originState.get(origin)
+  if (state === 'blocked') return null
+  if (state === 'ok') return job().catch(() => null)
+  if (state) {
+    await state
+    return throughOrigin(origin, job)
+  }
+  let settle = (): void => {}
+  originState.set(origin, new Promise<void>((resolve) => (settle = resolve)))
+  try {
+    const out = await job()
+    originState.set(origin, 'ok')
+    return out
+  } catch {
+    originState.set(origin, 'blocked')
+    return null
+  } finally {
+    settle()
+  }
+}
+
+// The CDN sends no CORS headers, so its thumbnails are read through the
+// same-origin passthrough in functions/thumb/[[path]].js.
+function readableSource(url: string, cdnBase: string): string {
+  const base = cdnBase.replace(/\/$/, '')
+  if (base && url.startsWith(`${base}/`) && url.endsWith('-thumbnail.webp'))
+    return `/thumb/${url.slice(base.length + 1)}`
+  return url
 }
 
 function loadCors(url: string): Promise<HTMLImageElement> {
@@ -79,23 +116,21 @@ async function render(url: string, target: number): Promise<string | null> {
  * null when the original should be shown as is. Results are cached per URL
  * and size for the lifetime of the page.
  */
-export function downscaledSquare(url: string, cssSize: number): Promise<string | null> {
+export function downscaledSquare(
+  url: string,
+  cssSize: number,
+  cdnBase = '',
+): Promise<string | null> {
   if (typeof document === 'undefined' || !url || url.startsWith('blob:') || url.startsWith('data:'))
     return Promise.resolve(null)
-  const origin = originOf(url)
-  if (blockedOrigins.has(origin)) return Promise.resolve(null)
 
   const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3)
   const target = Math.max(1, Math.round(cssSize * dpr))
   const key = `${target}|${url}`
   let job = cache.get(key)
   if (!job) {
-    job = render(url, target).catch(() => {
-      // A CORS refusal looks the same as any other load error: either way the
-      // original keeps working, so give up on this host.
-      blockedOrigins.add(origin)
-      return null
-    })
+    const source = readableSource(url, cdnBase)
+    job = throughOrigin(originOf(source), () => render(source, target))
     cache.set(key, job)
   }
   return job

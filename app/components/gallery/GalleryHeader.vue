@@ -361,6 +361,8 @@ function selectSort(option: SortOption, close: () => void): void {
   .ghead__toggle {
     padding: 3px;
     gap: 2px;
+    /* The row gap is tight here; the two bordered controls need air between them. */
+    margin-left: 8px;
   }
   .ghead__toggle-btn {
     padding: 5px 7px;

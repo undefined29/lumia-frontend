@@ -139,6 +139,11 @@ function onCheckbox(event: MouseEvent): void {
 .char-card--selected .char-card__check {
   opacity: 1;
 }
+@media (hover: none) {
+  .char-card__check {
+    opacity: 1;
+  }
+}
 .char-card__check--on {
   background: var(--color-accent);
   border-color: var(--color-accent);

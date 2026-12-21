@@ -6,6 +6,12 @@ export interface UseAsyncResourceOptions<T> {
   isEmpty?: (data: T) => boolean
   immediate?: boolean
   watch?: Array<Ref<unknown> | (() => unknown)>
+  /**
+   * Synchronously return already-known data (e.g. from a list cache). When it returns a
+   * value, it is shown at once and the fetch revalidates it in the background, without
+   * going through the loading state.
+   */
+  peek?: () => T | null | undefined
 }
 
 export interface AsyncResource<T> {
@@ -36,8 +42,14 @@ export function useAsyncResource<T>(
 
   async function refresh(): Promise<void> {
     const token = ++runToken
-    status.value = 'loading'
+    const cached = options.peek?.()
     error.value = null
+    if (cached != null) {
+      data.value = cached
+      status.value = isEmpty(cached) ? 'empty' : 'success'
+    } else {
+      status.value = 'loading'
+    }
     try {
       const result = await fetcher()
       if (token !== runToken) return
@@ -45,6 +57,9 @@ export function useAsyncResource<T>(
       status.value = isEmpty(result) ? 'empty' : 'success'
     } catch (err: unknown) {
       if (token !== runToken) return
+      // A failed background revalidation (rate limit, flaky network) keeps the cached
+      // data on screen; only "it no longer exists" replaces it with the error state.
+      if (cached != null && (err as { status?: number }).status !== 404) return
       error.value = err instanceof Error ? err : new Error('Unknown error')
       status.value = 'error'
     }

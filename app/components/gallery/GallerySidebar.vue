@@ -165,13 +165,18 @@ function userLabel(u: UserResponseDto): string {
 }
 
 async function loadUsers(): Promise<void> {
-  users.value = await api.listUsers({ limit: 50 })
+  try {
+    users.value = await api.listUsers({ limit: 50 })
+  } catch {
+    // Listing users is admin-only; the author picker just stays empty for everyone else.
+  }
 }
 
 async function runAuthorSearch(query: string): Promise<void> {
   try {
     const rows = await api.listUsers({ search: query, limit: 50 })
     if (authorSearch.value.trim() === query) authorResults.value = rows
+  } catch {
   } finally {
     if (authorSearch.value.trim() === query) authorSearching.value = false
   }

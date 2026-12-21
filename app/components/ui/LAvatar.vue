@@ -6,7 +6,14 @@ const props = withDefaults(
   defineProps<{ name: string; src?: string | null; hue?: number; size?: number }>(),
   { size: 28, hue: 200, src: undefined },
 )
-const initial = computed(() => props.name?.charAt(0).toUpperCase() || '?')
+// Skip handle/hash prefixes so "@kostia" renders "K", not "@".
+const initial = computed(
+  () =>
+    props.name
+      ?.replace(/^[@#\s]+/, '')
+      .charAt(0)
+      .toUpperCase() || '?',
+)
 const fontSize = computed(() => Math.round(props.size * 0.45))
 </script>
 

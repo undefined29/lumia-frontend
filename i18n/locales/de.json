@@ -9,7 +9,8 @@
     "upload": "Hochladen",
     "uploadBulk": "Massen-Upload",
     "settings": "Einstellungen",
-    "profile": "Profil"
+    "profile": "Profil",
+    "menu": "Menü"
   },
   "common": {
     "search": "Suchen",
@@ -33,7 +34,10 @@
     "loadingTitle": "Wird geladen",
     "errorTitle": "Etwas ist schiefgelaufen",
     "errorRetry": "Erneut versuchen",
-    "empty": "Hier ist noch nichts"
+    "empty": "Hier ist noch nichts",
+    "notFoundTitle": "Nicht gefunden",
+    "notFoundMessage": "Möglicherweise wurde es gelöscht oder der Link ist falsch.",
+    "backHome": "Zurück zur Galerie"
   },
   "theme": {
     "label": "Design",

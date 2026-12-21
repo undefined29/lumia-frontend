@@ -9,7 +9,8 @@
     "upload": "Upload",
     "uploadBulk": "Bulk upload",
     "settings": "Settings",
-    "profile": "Profile"
+    "profile": "Profile",
+    "menu": "Menu"
   },
   "common": {
     "search": "Search",
@@ -33,7 +34,10 @@
     "loadingTitle": "Loading",
     "errorTitle": "Something went wrong",
     "errorRetry": "Try again",
-    "empty": "Nothing here yet"
+    "empty": "Nothing here yet",
+    "notFoundTitle": "Not found",
+    "notFoundMessage": "It may have been deleted, or the link is wrong.",
+    "backHome": "Back to gallery"
   },
   "theme": {
     "label": "Theme",

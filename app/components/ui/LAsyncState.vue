@@ -1,12 +1,29 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { ResourceStatus } from '~/composables/useAsyncResource'
+import { ErrorCode } from '~/types/api'
 
-defineProps<{
+const props = defineProps<{
   status: ResourceStatus
   error?: Error | null
 }>()
 defineEmits<{ retry: [] }>()
 const { t } = useI18n()
+const localePath = useLocalePath()
+
+const NOT_FOUND_CODES = new Set<number>([
+  ErrorCode.UserNotFound,
+  ErrorCode.SeriesNotFound,
+  ErrorCode.SeasonNotFound,
+  ErrorCode.EpisodeNotFound,
+  ErrorCode.ImageNotFound,
+])
+
+// A missing resource won't appear on retry, so offer a way out instead of "Try again".
+const isNotFound = computed(() => {
+  const e = props.error as { status?: number; code?: number } | null | undefined
+  return e?.status === 404 || (e?.code != null && NOT_FOUND_CODES.has(e.code))
+})
 </script>
 
 <template>
@@ -21,7 +38,14 @@ const { t } = useI18n()
     </slot>
 
     <slot v-else-if="status === 'error'" name="error" :error="error">
-      <div class="async-state__center" role="alert">
+      <div v-if="isNotFound" class="async-state__center" role="alert">
+        <span class="async-state__title">{{ t('state.notFoundTitle') }}</span>
+        <span class="async-state__text">{{ t('state.notFoundMessage') }}</span>
+        <LButton variant="secondary" size="sm" icon="arrowR" @click="navigateTo(localePath('/'))">
+          {{ t('state.backHome') }}
+        </LButton>
+      </div>
+      <div v-else class="async-state__center" role="alert">
         <span class="async-state__title">{{ t('state.errorTitle') }}</span>
         <LButton variant="secondary" size="sm" icon="arrowR" @click="$emit('retry')">
           {{ t('state.errorRetry') }}

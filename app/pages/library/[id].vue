@@ -289,7 +289,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <main class="detail">
+  <div class="detail">
     <LAsyncState
       :status="seriesResource.status.value"
       :error="seriesResource.error.value"
@@ -461,7 +461,7 @@ useSeoMeta({
       @submit="submitEditEpisode"
       @close="editEpisodeTarget = null"
     />
-  </main>
+  </div>
 </template>
 
 <style scoped>
@@ -645,13 +645,13 @@ useSeoMeta({
 }
 .episodes {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
 @media (max-width: 1024px) {
   .episodes {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 768px) {
@@ -670,7 +670,13 @@ useSeoMeta({
     padding: var(--space-5) var(--space-4) var(--space-8);
   }
   .episodes {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero__meta {
+    gap: 6px 14px;
+  }
+  .hero__sep {
+    display: none;
   }
 }
 </style>

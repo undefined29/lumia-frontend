@@ -153,6 +153,13 @@ const list = useInfiniteList<ImageResponseDto>({
   watch: [query],
 })
 
+// Let the image page step through exactly this list (same filters and order).
+const galleryNav = useGalleryNavStore()
+watch([list.items, list.status], () => {
+  if (list.status.value !== 'success') return
+  galleryNav.setFromGallery(query.value, list.items.value, !list.hasMore.value)
+})
+
 const totalImages = ref(0)
 async function refreshTotalImages(): Promise<void> {
   try {
@@ -194,6 +201,10 @@ function onSelectAll(): void {
 }
 
 function onKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && drawerOpen.value) {
+    drawerOpen.value = false
+    return
+  }
   if (
     e.key === 'Escape' &&
     selection.count.value > 0 &&
@@ -582,6 +593,14 @@ async function confirmDelete(): Promise<void> {
 .gallery__drawer-panel {
   height: 100%;
   box-shadow: var(--shadow-modal);
+}
+.gallery__drawer.fade-enter-active .gallery__drawer-panel,
+.gallery__drawer.fade-leave-active .gallery__drawer-panel {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.gallery__drawer.fade-enter-from .gallery__drawer-panel,
+.gallery__drawer.fade-leave-to .gallery__drawer-panel {
+  transform: translateX(-24px);
 }
 .gallery__main {
   flex: 1;

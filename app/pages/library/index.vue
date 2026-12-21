@@ -126,7 +126,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <main class="library">
+  <div class="library">
     <header class="library__head">
       <div class="library__heading">
         <div class="library__label mono">
@@ -235,7 +235,7 @@ useSeoMeta({
       @submit="submitImport"
       @close="importOpen = false"
     />
-  </main>
+  </div>
 </template>
 
 <style scoped>

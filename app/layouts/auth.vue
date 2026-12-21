@@ -10,6 +10,13 @@
   </main>
 </template>
 
+<style>
+/* The reserved scrollbar gutter shows the html background: match the dark aurora. */
+html:has(.auth-layout) {
+  background: #050608;
+}
+</style>
+
 <style scoped>
 .auth-layout {
   position: relative;

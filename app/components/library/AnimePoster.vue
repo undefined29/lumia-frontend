@@ -121,8 +121,9 @@ const ratingText = computed(() =>
 }
 .poster__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   font-size: 10.5px;
   letter-spacing: 0.5px;
   color: rgba(255, 255, 255, 0.72);
@@ -132,6 +133,9 @@ const ratingText = computed(() =>
 }
 .poster__spacer {
   flex: 1;
+}
+.poster__meta > span {
+  white-space: nowrap;
 }
 .poster__rating {
   display: inline-flex;

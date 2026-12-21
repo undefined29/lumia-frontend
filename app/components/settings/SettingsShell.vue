@@ -13,9 +13,9 @@ defineProps<{
       :tags-count="tagsCount"
       :characters-count="charactersCount"
     />
-    <main class="shell__main">
+    <div class="shell__main">
       <slot />
-    </main>
+    </div>
   </div>
 </template>
 
@@ -32,7 +32,8 @@ defineProps<{
 
 @media (max-width: 768px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
   .shell__main {
     padding: var(--space-4);

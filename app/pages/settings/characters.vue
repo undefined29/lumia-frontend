@@ -354,6 +354,7 @@ async function onConfirmDelete(): Promise<void> {
 }
 .chars__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);

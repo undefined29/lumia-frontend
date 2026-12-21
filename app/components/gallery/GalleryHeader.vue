@@ -160,19 +160,27 @@ function selectSort(option: SortOption, close: () => void): void {
       :aria-label="t('gallery.density')"
       @click="cycleDensity"
     >
-      <span v-if="!isMobile">{{ t('gallery.density') }}</span>
+      <span v-if="!isMobile" class="ghead__label">{{ t('gallery.density') }}</span>
     </LButton>
 
     <GalleryImageSearch />
 
-    <LButton v-if="canUpload" variant="primary" size="md" icon="upload" @click="pickFiles">
-      <span v-if="!isMobile">{{ t('nav.upload') }}</span>
+    <LButton
+      v-if="canUpload"
+      variant="primary"
+      size="md"
+      icon="upload"
+      :aria-label="t('nav.upload')"
+      @click="pickFiles"
+    >
+      <span v-if="!isMobile" class="ghead__label">{{ t('nav.upload') }}</span>
     </LButton>
   </header>
 </template>
 
 <style scoped>
 .ghead {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -197,7 +205,11 @@ function selectSort(option: SortOption, close: () => void): void {
 .ghead__filter-btn:hover {
   background: var(--color-surface2);
 }
-.ghead__titles {
+.ghead > * {
+  flex-shrink: 0;
+}
+.ghead > .ghead__titles {
+  flex-shrink: 1;
   min-width: 0;
 }
 .ghead__title {
@@ -299,20 +311,54 @@ function selectSort(option: SortOption, close: () => void): void {
   }
 }
 
+/* Header is narrower than the viewport while the filter sidebar is visible (tablet / small laptop):
+   collapse text labels to icons before the row overflows. */
+@container (max-width: 760px) {
+  .ghead__sort-label {
+    display: none;
+  }
+}
+@container (max-width: 680px) {
+  .ghead :deep(.btn:has(.ghead__label)) {
+    padding: 0;
+    width: 38px;
+  }
+  .ghead :deep(.btn__label:has(.ghead__label)) {
+    display: none;
+  }
+}
+
+/* On narrow headers the count is already shown by the FilterStrip below — drop the title block. */
+@container (max-width: 560px) {
+  .ghead__titles {
+    display: none;
+  }
+}
+
 @media (max-width: 768px) {
   .ghead {
     gap: 8px;
     padding: 0 14px;
   }
-  .ghead__title {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+}
+@media (max-width: 480px) {
+  .ghead {
+    gap: 2px;
+    padding: 0 8px;
   }
-  .ghead__sub {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .ghead__sort {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .ghead__sort-chev {
+    display: none;
+  }
+  .ghead__toggle {
+    padding: 3px;
+    gap: 2px;
+  }
+  .ghead__toggle-btn {
+    padding: 5px 7px;
   }
 }
 </style>

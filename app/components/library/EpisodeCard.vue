@@ -205,6 +205,12 @@ function onEdit(): void {
 .ep__edit:focus-visible {
   opacity: 1;
 }
+/* No hover on touch screens: keep the edit affordance visible, otherwise it is unreachable. */
+@media (hover: none) {
+  .ep__edit {
+    opacity: 1;
+  }
+}
 .ep__edit:hover {
   background: var(--color-surface3);
   color: var(--color-text);

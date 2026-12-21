@@ -225,7 +225,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onWindowScroll))
 </script>
 
 <template>
-  <main class="bulk">
+  <div class="bulk">
     <header class="bulk__head">
       <h1 class="bulk__title">{{ t('upload.bulkTitle') }}</h1>
       <p class="bulk__desc">{{ bulkDesc }}</p>
@@ -516,7 +516,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onWindowScroll))
       @confirm="confirmDelete"
       @cancel="deleteTargetId = null"
     />
-  </main>
+  </div>
 </template>
 
 <style scoped>

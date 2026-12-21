@@ -9,7 +9,8 @@
     "upload": "Загрузка",
     "uploadBulk": "Массовая загрузка",
     "settings": "Настройки",
-    "profile": "Профиль"
+    "profile": "Профиль",
+    "menu": "Меню"
   },
   "common": {
     "search": "Поиск",
@@ -33,7 +34,10 @@
     "loadingTitle": "Загрузка",
     "errorTitle": "Что-то пошло не так",
     "errorRetry": "Повторить",
-    "empty": "Здесь пока пусто"
+    "empty": "Здесь пока пусто",
+    "notFoundTitle": "Не найдено",
+    "notFoundMessage": "Возможно, это удалили или ссылка неверна.",
+    "backHome": "Назад в галерею"
   },
   "theme": {
     "label": "Тема",

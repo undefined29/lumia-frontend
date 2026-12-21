@@ -98,20 +98,22 @@ async function onDiscord(): Promise<void> {
   align-items: center;
   gap: var(--space-3);
 }
+/* The aurora backdrop is always dark, whatever the theme: use fixed light text on it. */
 .login__brand-name {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.2px;
-  color: var(--color-text);
+  color: rgba(255, 255, 255, 0.92);
 }
 
+/* Bottom-right: the top-right corner is taken by the locale/theme switches. */
 .login__version {
   position: absolute;
-  top: 24px;
+  bottom: 22px;
   right: 28px;
   z-index: 2;
-  font-size: 11px;
-  color: var(--color-muted);
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .card {
@@ -219,7 +221,13 @@ async function onDiscord(): Promise<void> {
   text-align: center;
   font-size: 10.5px;
   letter-spacing: 1.2px;
-  color: var(--color-mute2);
+  color: rgba(255, 255, 255, 0.4);
+}
+
+@media (max-width: 720px) {
+  .login__version {
+    display: none;
+  }
 }
 
 @media (max-width: 480px) {

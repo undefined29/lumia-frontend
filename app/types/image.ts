@@ -72,6 +72,11 @@ export interface GalleryTotalResponseDto {
   total: number
 }
 
+/** GET /gallery/series: anime with images matching the gallery filters, most first. */
+export interface GallerySeriesFacetsResponseDto {
+  series: { seriesId: string; imagesCount: number }[]
+}
+
 export type ImageSortType = 'createdAt' | 'timestampSeconds'
 export type ImageSortDirection = 'asc' | 'desc'
 

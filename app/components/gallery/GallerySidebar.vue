@@ -5,6 +5,7 @@ import { hueGradient } from '~/utils/hue'
 import { formatCount, thumbUrlFromKey } from '~/utils/format'
 import type { AnimeView, CharacterView, SeasonView, EpisodeView } from '~/types/view'
 import type { UserResponseDto } from '~/types/user'
+import type { GalleryQuery } from '~/types/image'
 import type { GalleryFilters, SelectedTag } from '~/types/gallery-filters'
 import { emptyFilters } from '~/types/gallery-filters'
 
@@ -219,7 +220,74 @@ const animeResults = ref<AnimeView[]>([])
 const animeSearching = ref(false)
 let animeSearchTimer: ReturnType<typeof setTimeout> | null = null
 
-const animeOptions = computed(() => (animeSearch.value.trim() ? animeResults.value : series.value))
+// Anime ranked by how many images match the other filters (character, tags,
+// author, favourites): only anime that have such images are offered, most
+// first. null until loaded, or when the backend has no /gallery/series yet;
+// the picker then lists every anime as before.
+const facetCounts = ref<Map<string, number> | null>(null)
+// Ranked anime that the first page of /anime/series did not include.
+const facetExtra = ref<AnimeView[]>([])
+
+const facetQuery = computed<GalleryQuery>(() => {
+  const f = props.modelValue
+  const include = [
+    ...f.tags.filter((tag) => !tag.exclude).map((tag) => tag.name),
+    ...(f.characterTag ? [f.characterTag] : []),
+  ]
+  const exclude = f.tags.filter((tag) => tag.exclude).map((tag) => tag.name)
+  const q: GalleryQuery = {}
+  if (include.length) q.tags = include
+  if (exclude.length) q.excludeTags = exclude
+  if (f.authorId) q.authorId = f.authorId
+  if (f.onlyFavorites) q.onlyFavorites = true
+  return q
+})
+
+let facetToken = 0
+let facetTimer: ReturnType<typeof setTimeout> | null = null
+async function loadFacets(query: GalleryQuery): Promise<void> {
+  const token = ++facetToken
+  try {
+    const res = await api.gallerySeries(query)
+    if (token !== facetToken) return
+    facetCounts.value = new Map(res.series.map((r) => [r.seriesId, Number(r.imagesCount)]))
+    const known = new Set([...series.value, ...facetExtra.value].map((a) => a.id))
+    const missing = res.series.map((r) => r.seriesId).filter((id) => !known.has(id))
+    if (!missing.length) return
+    const rows = await Promise.all(
+      missing.slice(0, 30).map((id) => api.getSeries(id).catch(() => null)),
+    )
+    const views = await resolveSeriesCovers(
+      rows.filter((r): r is NonNullable<typeof r> => !!r).map((r) => toAnimeView(r)),
+    )
+    facetExtra.value = [...facetExtra.value, ...views]
+  } catch {
+    if (token === facetToken) facetCounts.value = null
+  }
+}
+watch(
+  () => JSON.stringify(facetQuery.value),
+  () => {
+    if (facetTimer) clearTimeout(facetTimer)
+    facetTimer = setTimeout(() => void loadFacets(facetQuery.value), 250)
+  },
+  { immediate: true },
+)
+
+const animeOptions = computed(() => {
+  const base = animeSearch.value.trim()
+    ? animeResults.value
+    : [...series.value, ...facetExtra.value]
+  const seen = new Set<string>()
+  const unique = base.filter((a) => !seen.has(a.id) && !!seen.add(a.id))
+  const counts = facetCounts.value
+  if (!counts) return unique
+  // Keep the selected anime reachable even when nothing matches it any more.
+  const selected = props.modelValue.seriesId
+  return unique
+    .filter((a) => counts.has(a.id) || a.id === selected)
+    .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))
+})
 
 async function runAnimeSearch(query: string): Promise<void> {
   try {
@@ -599,6 +667,9 @@ function animeGradient(hue: number): string {
                 </span>
               </span>
               <span v-if="a.isOngoing" class="opt__badge mono">{{ t('gallery.ongoing') }}</span>
+              <span v-if="facetCounts" class="opt__hint mono">{{
+                formatCount(facetCounts.get(a.id) ?? 0, locale)
+              }}</span>
             </span>
           </button>
         </template>

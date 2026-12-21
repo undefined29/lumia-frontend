@@ -185,20 +185,48 @@ function onStageTouchCancel(): void {
   dragX.value = 0
 }
 
-// Warm the browser cache with the full-size image the user is likely to open next.
+// Have the neighbours ready before they are asked for, so a step renders at
+// once and animates. Their metadata is only cached for the gallery pages loaded
+// in this tab (not across reloads or deep links), so fetch what is missing.
+// The full-size file of the likely next image warms the browser cache too.
+const neighbourFetches = new Set<string>()
+async function warmNeighbour(target: string | null, withFile: boolean): Promise<void> {
+  if (!target) return
+  let dto = galleryNav.dtos.get(target)
+  if (!dto) {
+    if (neighbourFetches.has(target)) return
+    neighbourFetches.add(target)
+    try {
+      dto = await api.getImage(target)
+      galleryNav.cache(dto)
+    } catch {
+      // The step itself will fetch (and report) it.
+      return
+    } finally {
+      neighbourFetches.delete(target)
+    }
+  }
+  const url = withFile ? toImageView(dto).url : ''
+  if (url) new Image().src = url
+}
 watch(
   [prevId, nextId],
   () => {
     if (!import.meta.client) return
-    const target = lastStep === 'prev' ? prevId.value : nextId.value
-    const dto = target ? galleryNav.dtos.get(target) : undefined
-    const url = dto ? toImageView(dto).url : ''
-    if (url) new Image().src = url
+    const ahead = lastStep === 'prev' ? prevId.value : nextId.value
+    const behind = lastStep === 'prev' ? nextId.value : prevId.value
+    void warmNeighbour(ahead, true)
+    void warmNeighbour(behind, false)
   },
   { immediate: true },
 )
 
 const view = computed(() => data.value)
+// Stepping to an image that is not cached yet keeps the current one on screen
+// (with a spinner) until the new one arrives, so the change still animates
+// instead of dropping the whole page to its skeleton.
+const switching = computed(() => status.value === 'loading' && !!data.value)
+const shownStatus = computed(() => (switching.value ? 'success' : status.value))
 
 const { canEditOthersTags, canManageAnime, canAssignOthersEpisodes, canDeleteOthersImages } =
   usePermissions()
@@ -491,7 +519,7 @@ async function downloadImage(): Promise<void> {
   const current = view.value
   if (!current?.url || downloading.value) return
   downloading.value = true
-  const filename = `lumia-${id.value}.${current.format}`
+  const filename = `lumia-${current.id}.${current.format}`
   try {
     const res = await fetch(current.url)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -622,11 +650,16 @@ useSeoMeta({
       </LDropdown>
     </header>
 
-    <LAsyncState :status="status" :error="error" @retry="retry">
+    <LAsyncState :status="shownStatus" :error="error" @retry="retry">
       <template #loading>
         <div class="ip__body">
           <section class="ip__stage ip__stage--skeleton">
-            <LSkeleton class="ip__img-skeleton" radius="var(--radius-m)" />
+            <LSkeleton
+              class="ip__img-skeleton"
+              width="min(100%, 90vh)"
+              height="auto"
+              radius="var(--radius-m)"
+            />
           </section>
           <aside class="ip__rail">
             <div class="ip__source">
@@ -699,8 +732,13 @@ useSeoMeta({
             />
           </Transition>
 
+          <!-- type: the spinner's endless rotation must not hold the fade-out. -->
+          <Transition name="ip-fade" type="transition">
+            <LSpinner v-if="switching" :size="22" class="ip__switching" />
+          </Transition>
+
           <div class="ip__pill mono">
-            <span>{{ padId(id) }}</span>
+            <span>{{ padId(view.id) }}</span>
             <span class="ip__pill-sep">·</span>
             <span>{{ dimensionsLabel }}</span>
             <span class="ip__pill-sep">·</span>
@@ -957,8 +995,8 @@ useSeoMeta({
   background: var(--color-bg2);
 }
 .ip__img-skeleton {
-  width: min(100%, 70vh);
-  height: min(70%, 60vh);
+  max-height: 100%;
+  aspect-ratio: 3 / 2;
 }
 .ip__tags .ip__chips {
   margin-top: 12px;
@@ -1016,6 +1054,13 @@ useSeoMeta({
   .ip-slide-prev-leave-to {
     transform: none;
   }
+}
+.ip__switching {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 3;
+  color: var(--color-text);
 }
 .ip__step {
   position: absolute;

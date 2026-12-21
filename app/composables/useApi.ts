@@ -27,6 +27,7 @@ import type {
   GalleryTotalResponseDto,
   GalleryQuery,
   GallerySeriesFacetsResponseDto,
+  GalleryCharacterFacetsResponseDto,
   PatchTagsDto,
   SetFavoriteDto,
   SetFavoriteResponseDto,
@@ -238,6 +239,10 @@ export function useApi() {
       }),
     gallerySeries: (query: GalleryQuery = {}) =>
       $apiFetch<GallerySeriesFacetsResponseDto>('/gallery/series', {
+        query: query as Record<string, unknown>,
+      }),
+    galleryCharacters: (query: GalleryQuery = {}) =>
+      $apiFetch<GalleryCharacterFacetsResponseDto>('/gallery/characters', {
         query: query as Record<string, unknown>,
       }),
     getImage: (id: string) => $apiFetch<ImageResponseDto>(`/images/${id}`),

@@ -39,6 +39,10 @@ function clearAll(): void {
 }
 
 const characters = ref<CharacterView[]>([])
+// Settle once the default lists are in, so the ranked lists only fetch what
+// those lists really lack.
+let charactersLoaded: Promise<void> = Promise.resolve()
+let seriesLoaded: Promise<void> = Promise.resolve()
 const series = ref<AnimeView[]>([])
 const seasons = ref<SeasonView[]>([])
 const episodes = ref<EpisodeView[]>([])
@@ -112,14 +116,73 @@ const charResults = ref<CharacterView[]>([])
 const charSearching = ref(false)
 let charSearchTimer: ReturnType<typeof setTimeout> | null = null
 
-const characterOptions = computed(() => {
-  if (charSearch.value.trim()) return charResults.value
-  const hydrated = hydratedChar.value
-  if (hydrated && !characters.value.some((c) => c.id === hydrated.id)) {
-    return [hydrated, ...characters.value]
+// Characters ranked by how many images match the other filters (anime,
+// season, episode, tags, author, favourites), as for the anime picker below.
+// null until loaded, or when the backend has no /gallery/characters yet.
+const charFacetCounts = ref<Map<string, number> | null>(null)
+// Ranked characters that the first page of /characters did not include.
+const charFacetExtra = ref<CharacterView[]>([])
+
+let charFacetToken = 0
+let charFacetTimer: ReturnType<typeof setTimeout> | null = null
+async function loadCharFacets(query: GalleryQuery): Promise<void> {
+  const token = ++charFacetToken
+  try {
+    const res = await api.galleryCharacters(query)
+    if (token !== charFacetToken) return
+    charFacetCounts.value = new Map(
+      res.characters.map((r) => [r.characterId, Number(r.imagesCount)]),
+    )
+    await charactersLoaded
+    if (token !== charFacetToken) return
+    const known = new Set(
+      [...characters.value, ...charFacetExtra.value, hydratedChar.value]
+        .filter((c): c is CharacterView => !!c)
+        .map((c) => c.id),
+    )
+    const missing = res.characters.map((r) => r.characterId).filter((id) => !known.has(id))
+    if (!missing.length) return
+    const rows = await Promise.all(
+      missing.slice(0, 30).map((id) => api.getCharacter(id).catch(() => null)),
+    )
+    const views = rows.filter((r): r is NonNullable<typeof r> => !!r).map((r) => toCharacterView(r))
+    await resolveCharacterAvatars(views)
+    charFacetExtra.value = [...charFacetExtra.value, ...views]
+  } catch {
+    if (token === charFacetToken) charFacetCounts.value = null
   }
-  return characters.value
+}
+const charFacetQuery = computed(() => facetFilters('character'))
+watch(
+  () => JSON.stringify(charFacetQuery.value),
+  () => {
+    if (charFacetTimer) clearTimeout(charFacetTimer)
+    charFacetTimer = setTimeout(() => void loadCharFacets(charFacetQuery.value), 250)
+  },
+  { immediate: true },
+)
+
+const characterOptions = computed(() => {
+  const base = charSearch.value.trim()
+    ? charResults.value
+    : [hydratedChar.value, ...characters.value, ...charFacetExtra.value].filter(
+        (c): c is CharacterView => !!c,
+      )
+  const seen = new Set<string>()
+  const unique = base.filter((c) => !seen.has(c.id) && !!seen.add(c.id))
+  const counts = charFacetCounts.value
+  if (!counts) return unique
+  // Keep the selected character reachable even when nothing matches it any more.
+  const selected = props.modelValue.characterTag
+  return unique
+    .filter((c) => counts.has(c.id) || c.tagName === selected)
+    .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))
 })
+
+function characterCount(c: CharacterView): number {
+  const counts = charFacetCounts.value
+  return counts ? (counts.get(c.id) ?? 0) : Number(c.usedInCount)
+}
 
 async function runCharSearch(query: string): Promise<void> {
   try {
@@ -228,11 +291,14 @@ const facetCounts = ref<Map<string, number> | null>(null)
 // Ranked anime that the first page of /anime/series did not include.
 const facetExtra = ref<AnimeView[]>([])
 
-const facetQuery = computed<GalleryQuery>(() => {
+// The gallery filters as a query, minus the picker's own filter: the anime
+// list ignores the anime/season/episode choice, the character list the
+// character, so each shows what else fits the rest of the selection.
+function facetFilters(leaveOut: 'anime' | 'character'): GalleryQuery {
   const f = props.modelValue
   const include = [
     ...f.tags.filter((tag) => !tag.exclude).map((tag) => tag.name),
-    ...(f.characterTag ? [f.characterTag] : []),
+    ...(leaveOut !== 'character' && f.characterTag ? [f.characterTag] : []),
   ]
   const exclude = f.tags.filter((tag) => tag.exclude).map((tag) => tag.name)
   const q: GalleryQuery = {}
@@ -240,8 +306,15 @@ const facetQuery = computed<GalleryQuery>(() => {
   if (exclude.length) q.excludeTags = exclude
   if (f.authorId) q.authorId = f.authorId
   if (f.onlyFavorites) q.onlyFavorites = true
+  if (leaveOut !== 'anime') {
+    if (f.seriesId) q.seriesId = f.seriesId
+    if (f.seasonId) q.seasonId = f.seasonId
+    if (f.episodeId) q.episodeId = f.episodeId
+    if (f.withoutEpisodeLink) q.withoutEpisodeLink = true
+  }
   return q
-})
+}
+const facetQuery = computed(() => facetFilters('anime'))
 
 let facetToken = 0
 let facetTimer: ReturnType<typeof setTimeout> | null = null
@@ -251,6 +324,8 @@ async function loadFacets(query: GalleryQuery): Promise<void> {
     const res = await api.gallerySeries(query)
     if (token !== facetToken) return
     facetCounts.value = new Map(res.series.map((r) => [r.seriesId, Number(r.imagesCount)]))
+    await seriesLoaded
+    if (token !== facetToken) return
     const known = new Set([...series.value, ...facetExtra.value].map((a) => a.id))
     const missing = res.series.map((r) => r.seriesId).filter((id) => !known.has(id))
     if (!missing.length) return
@@ -320,8 +395,8 @@ async function loadEpisodes(seasonId: string): Promise<void> {
 }
 
 onMounted(() => {
-  void loadCharacters()
-  void loadSeries()
+  charactersLoaded = loadCharacters().catch(() => {})
+  seriesLoaded = loadSeries().catch(() => {})
   void loadUsers()
 })
 
@@ -583,8 +658,7 @@ function animeGradient(hue: number): string {
               <template v-else>{{ c.displayName.charAt(0) }}</template>
             </span>
             <span class="opt__label">{{ c.displayName }}</span>
-            <!-- The backend sends COUNT(...) as a string: coerce before formatting. -->
-            <span class="opt__hint mono">{{ formatCount(Number(c.usedInCount), locale) }}</span>
+            <span class="opt__hint mono">{{ formatCount(characterCount(c), locale) }}</span>
           </button>
         </template>
       </LDropdown>

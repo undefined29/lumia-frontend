@@ -77,6 +77,11 @@ export interface GallerySeriesFacetsResponseDto {
   series: { seriesId: string; imagesCount: number }[]
 }
 
+/** GET /gallery/characters: characters on images matching the gallery filters, most first. */
+export interface GalleryCharacterFacetsResponseDto {
+  characters: { characterId: string; imagesCount: number }[]
+}
+
 export type ImageSortType = 'createdAt' | 'timestampSeconds'
 export type ImageSortDirection = 'asc' | 'desc'
 

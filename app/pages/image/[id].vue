@@ -1081,7 +1081,8 @@ useSeoMeta({
   opacity: 0.55;
   transition:
     opacity var(--dur-fast),
-    transform var(--dur-fast) var(--ease-out);
+    background var(--dur-fast),
+    border-color var(--dur-fast);
 }
 .ip__step--prev {
   left: 16px;
@@ -1093,11 +1094,14 @@ useSeoMeta({
 .ip__step:focus-visible {
   opacity: 1;
 }
+/* No transform here: scaling an element with backdrop-filter makes Chromium on
+   Windows draw the blurred backdrop smaller and off-centre from its border. */
 .ip__step:hover {
-  transform: scale(1.06);
+  background: color-mix(in srgb, var(--glass-bg), var(--color-text) 10%);
+  border-color: var(--color-text2);
 }
 .ip__step:active {
-  transform: scale(0.96);
+  background: color-mix(in srgb, var(--glass-bg), var(--color-text) 18%);
 }
 @media (hover: none) {
   .ip__step {

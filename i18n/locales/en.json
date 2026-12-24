@@ -286,11 +286,19 @@
     "addTagPlaceholder": "tag_name",
     "addTag": "Add {category} tag",
     "addCategoryTag": "add {category} tag",
-    "saveTags": "Save tags"
+    "saveTags": "Save tags",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "linkNotCopied": "The browser didn't allow copying the link",
+    "openOriginal": "Open original",
+    "markScreenshot": "This is a screenshot",
+    "type": "TYPE",
+    "type_fanart": "fan art",
+    "type_screenshot": "screenshot",
+    "size": "SIZE"
   },
   "tagEdit": {
     "title": "Edit tag",
-    "uses": "{count} uses",
     "nameLabel": "NAME",
     "categoryLabel": "CATEGORY",
     "colorLabel": "COLOR",
@@ -300,7 +308,6 @@
     "hexPlaceholder": "#rrggbb",
     "preview": "PREVIEW",
     "deleteTag": "Delete tag",
-    "affectsAll": "AFFECTS ALL {count} IMAGES USING THIS TAG",
     "category": {
       "rating": "rating",
       "character": "character",
@@ -309,7 +316,12 @@
       "general": "general",
       "meta": "meta",
       "year": "year"
-    }
+    },
+    "usedIn": "Used in {count} images",
+    "usedInSub": "changes apply everywhere",
+    "toImages": "Show the images",
+    "takeOff": "Remove from image",
+    "deleteQuestion": "Delete the tag “{name}” from all images?"
   },
   "colorPicker": {
     "shade": "Saturation and brightness",
@@ -324,8 +336,6 @@
     "displayNameHint": "SHOWN IN DROPDOWNS AND CARDS",
     "tagName": "TAG NAME",
     "tagNameHint": "USED IN SEARCH · SNAKE_CASE · NO SPACES",
-    "usedIn": "Used in {count} image(s)",
-    "usedInSub": "changes apply everywhere",
     "deleteCharacter": "Delete character",
     "pickAvatar": "CHOOSE AVATAR",
     "changeAvatar": "Change",
@@ -506,6 +516,7 @@
     "notEnoughPermissions": "You don't have permission to upload.",
     "uploadFailed": "Upload failed. Please try again.",
     "rateLimited": "Too many requests. Please slow down and try again in a moment.",
-    "saveFailed": "Couldn't save. Please try again."
+    "saveFailed": "Couldn't save. Please try again.",
+    "loadFailed": "Couldn't load. Please try again."
   }
 }

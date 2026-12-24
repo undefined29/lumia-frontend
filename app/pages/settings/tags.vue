@@ -264,13 +264,11 @@ function onDelete(): void {
       @close="batchOpen = false"
     />
 
-    <TagEditPopover
-      v-if="editing && canManageAnime"
-      :model-tag="editing"
+    <TagEditModal
+      :tag="editing"
       :open="editorOpen"
-      :centered="true"
       @save="onSave"
-      @delete="onDelete"
+      @remove="onDelete"
       @close="onClose"
     />
   </SettingsShell>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -50,6 +50,10 @@ watch(
     document.body.style.overflow = open ? 'hidden' : ''
   },
 )
+// A link in the dialog leaves the page with the dialog still open.
+onUnmounted(() => {
+  if (props.open) document.body.style.overflow = ''
+})
 </script>
 
 <template>

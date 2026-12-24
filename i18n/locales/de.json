@@ -286,11 +286,19 @@
     "addTagPlaceholder": "tag_name",
     "addTag": "{category}-Tag hinzufügen",
     "addCategoryTag": "{category}-Tag hinzufügen",
-    "saveTags": "Tags speichern"
+    "saveTags": "Tags speichern",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Link kopiert",
+    "linkNotCopied": "Der Browser hat das Kopieren nicht erlaubt",
+    "openOriginal": "Original öffnen",
+    "markScreenshot": "Das ist ein Screenshot",
+    "type": "TYP",
+    "type_fanart": "Fanart",
+    "type_screenshot": "Screenshot",
+    "size": "GRÖSSE"
   },
   "tagEdit": {
     "title": "Tag bearbeiten",
-    "uses": "{count} Verwendungen",
     "nameLabel": "NAME",
     "categoryLabel": "KATEGORIE",
     "colorLabel": "FARBE",
@@ -300,7 +308,6 @@
     "hexPlaceholder": "#rrggbb",
     "preview": "VORSCHAU",
     "deleteTag": "Tag löschen",
-    "affectsAll": "BETRIFFT ALLE {count} BILDER MIT DIESEM TAG",
     "category": {
       "rating": "Bewertung",
       "character": "Charakter",
@@ -309,7 +316,12 @@
       "general": "Allgemein",
       "meta": "Meta",
       "year": "Jahr"
-    }
+    },
+    "usedIn": "In {count} Bildern verwendet",
+    "usedInSub": "Änderungen gelten überall",
+    "toImages": "Zu den Bildern",
+    "takeOff": "Vom Bild entfernen",
+    "deleteQuestion": "Tag „{name}“ von allen Bildern löschen?"
   },
   "colorPicker": {
     "shade": "Sättigung und Helligkeit",
@@ -324,8 +336,6 @@
     "displayNameHint": "WIRD IN DROPDOWNS UND KARTEN ANGEZEIGT",
     "tagName": "TAG-NAME",
     "tagNameHint": "WIRD IN DER SUCHE VERWENDET · SNAKE_CASE · KEINE LEERZEICHEN",
-    "usedIn": "In {count} Bild(ern) verwendet",
-    "usedInSub": "Änderungen gelten überall",
     "deleteCharacter": "Charakter löschen",
     "pickAvatar": "AVATAR WÄHLEN",
     "changeAvatar": "Ändern",
@@ -503,6 +513,7 @@
     "notEnoughPermissions": "Sie haben keine Berechtigung zum Hochladen.",
     "uploadFailed": "Upload fehlgeschlagen. Bitte erneut versuchen.",
     "rateLimited": "Zu viele Anfragen. Bitte kurz warten und erneut versuchen.",
-    "saveFailed": "Speichern fehlgeschlagen. Versuche es erneut."
+    "saveFailed": "Speichern fehlgeschlagen. Versuche es erneut.",
+    "loadFailed": "Laden fehlgeschlagen. Versuche es erneut."
   }
 }

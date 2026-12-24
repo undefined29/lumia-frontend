@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
-import type { TagCategory } from '~/types/tag'
+import type { TagCategory, UpdateTagDto } from '~/types/tag'
 import type { CharacterEdit, CharacterView, TagView } from '~/types/view'
-import type { PatchTagAdd } from '~/types/image'
+import type { ImageResponseDto, PatchTagAdd, UpdateImageDto } from '~/types/image'
 import { orderedTagGroups } from '~/utils/tags'
 import { hueStageBackdrop, hueFromId } from '~/utils/hue'
 import type { UserResponseDto } from '~/types/user'
@@ -12,11 +12,12 @@ import {
   truncateHash,
   padId,
   formatCount,
+  formatBytes,
   thumbUrlFromKey,
 } from '~/utils/format'
 import { splitTimecode } from '~/utils/timecode'
 
-const TagEditPopover = defineAsyncComponent(() => import('~/components/image/TagEditPopover.vue'))
+const TagEditModal = defineAsyncComponent(() => import('~/components/image/TagEditModal.vue'))
 const CharacterEditModal = defineAsyncComponent(
   () => import('~/components/image/CharacterEditModal.vue'),
 )
@@ -118,7 +119,7 @@ function onKeydown(e: KeyboardEvent): void {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
   if (isTypingTarget(e.target)) return
   // Leave arrow keys to open dialogs, menus and popovers.
-  if (document.querySelector('[role="dialog"], [role="menu"]') || popoverOpen.value) return
+  if (document.querySelector('[role="dialog"], [role="menu"]')) return
   e.preventDefault()
   if (e.key === 'ArrowLeft') goPrev()
   else goNext()
@@ -306,24 +307,52 @@ const authorLink = computed(() => ({
   query: { authorId: view.value?.authorId ?? '', authorLabel: authorName.value },
 }))
 
-const popoverTag = ref<TagView | null>(null)
-const popoverOpen = ref(false)
-const popoverPos = ref<{ left: number; top: number }>({ left: 0, top: 0 })
 const stageRef = ref<HTMLElement | null>(null)
 
-function openTagPopover(tag: TagView, target: HTMLElement): void {
-  const rect = target.getBoundingClientRect()
-  popoverPos.value = {
-    left: Math.min(rect.left, window.innerWidth - 336),
-    top: rect.bottom + 8,
-  }
-  popoverTag.value = tag
-  popoverOpen.value = true
+/** Show an image that has changed, here and when it is come back to. */
+function show(dto: ImageResponseDto): void {
+  galleryNav.cache(dto)
+  if (dto.id === id.value) data.value = toImageView(dto)
 }
 
-function closeTagPopover(): void {
-  popoverOpen.value = false
-  popoverTag.value = null
+// ── Tags ─────────────────────────────────────────────────────────────────────
+const toasts = useToasts()
+const { findTag } = useTagLookup()
+const { toTag, toCharacter } = useGalleryLink()
+
+const tagEditing = ref<TagView | null>(null)
+const tagOpen = ref(false)
+const tagId = ref<number | null>(null)
+
+async function openTag(tag: TagView): Promise<void> {
+  tagEditing.value = tag
+  tagId.value = null
+  tagOpen.value = true
+  const found = await findTag(tag.name).catch(() => null)
+  if (!tagOpen.value || tagEditing.value?.name !== tag.name) return
+  if (found) {
+    tagEditing.value = { ...tag, count: found.usageCount }
+    tagId.value = found.id
+  } else {
+    tagOpen.value = false
+    toasts.push(t('errors.loadFailed'), { tone: 'error' })
+  }
+}
+
+/** The server may still have the image cached with the tag as it was: change it here. */
+function replaceTag(name: string, next: TagView): void {
+  const dto = view.value && galleryNav.dtos.get(view.value.id)
+  if (!dto) return
+  const ref = { tag: next.name, ...(next.color ? { color: next.color } : {}) }
+  const tagsByCategory = Object.fromEntries(
+    Object.entries(dto.tagsByCategory).map(([category, refs]) => [
+      category,
+      refs.flatMap((r) => (r.tag !== name ? [r] : category === next.category ? [ref] : [])),
+    ]),
+  )
+  const group = (tagsByCategory[next.category] ??= [])
+  if (!group.includes(ref)) group.push(ref)
+  show({ ...dto, tagsByCategory })
 }
 
 async function saveTag(next: {
@@ -331,24 +360,31 @@ async function saveTag(next: {
   category: TagCategory
   color: string | null
 }): Promise<void> {
-  const original = popoverTag.value
-  closeTagPopover()
-  if (!original || !view.value) return
-  if (next.name !== original.name) {
-    await api.patchImageTags(view.value.id, {
-      remove: [original.name],
-      add: [{ name: next.name, category: next.category }],
-    })
-    await refresh()
+  const original = tagEditing.value
+  tagOpen.value = false
+  if (!original || tagId.value === null) return
+  const patch: UpdateTagDto = {}
+  if (next.name !== original.name) patch.name = next.name
+  if (next.category !== original.category) patch.category = next.category
+  if (next.color !== (original.color ?? null)) patch.colorOverride = next.color
+  if (!Object.keys(patch).length) return
+  try {
+    await api.updateTag(tagId.value, patch)
+    replaceTag(original.name, { ...next, color: next.color ?? undefined })
+  } catch {
+    toasts.push(t('errors.saveFailed'), { tone: 'error' })
   }
 }
 
-async function deleteTag(): Promise<void> {
-  const original = popoverTag.value
-  closeTagPopover()
+async function takeTagOff(): Promise<void> {
+  const original = tagEditing.value
+  tagOpen.value = false
   if (!original || !view.value) return
-  await api.patchImageTags(view.value.id, { remove: [original.name] })
-  await refresh()
+  try {
+    show(await api.patchImageTags(view.value.id, { remove: [original.name] }))
+  } catch {
+    toasts.push(t('errors.saveFailed'), { tone: 'error' })
+  }
 }
 
 const character = ref<CharacterView | null>(null)
@@ -374,11 +410,10 @@ async function openCharacter(tag: TagView): Promise<void> {
   characterLoading.value = true
   characterOpen.value = true
   try {
-    const [charDto, tags] = await Promise.all([
+    const [charDto, tagDto] = await Promise.all([
       api.getCharacterByTag(tag.name).catch(() => null),
-      api.listTags({ search: tag.name }),
+      findTag(tag.name),
     ])
-    const tagDto = tags.find((entry) => entry.name === tag.name) ?? null
     if (charDto) {
       const charView = toCharacterView(charDto, tagDto)
       if (charView.color === undefined) charView.color = tagOnly.color
@@ -416,7 +451,12 @@ const characterEdit = useCharacterEdit()
 async function saveCharacter(edit: CharacterEdit): Promise<void> {
   const target = character.value
   closeCharacter()
-  if (target && (await characterEdit.save(target, edit))) await refresh()
+  if (!target || !(await characterEdit.save(target, edit))) return
+  replaceTag(target.tagName, {
+    name: edit.tagName,
+    category: 'character',
+    color: edit.color ?? undefined,
+  })
 }
 
 function deleteCharacter(): void {
@@ -425,14 +465,15 @@ function deleteCharacter(): void {
   if (target) void characterEdit.remove(target)
 }
 
-function onTagClick(tag: TagView, event: MouseEvent): void {
-  if (!canEditTags.value) return
-  if (tag.category === 'character') {
-    if (!canManageAnime.value) return
-    void openCharacter(tag)
-  } else {
-    openTagPopover(tag, event.currentTarget as HTMLElement)
-  }
+// Who may not change tags goes straight to the images with this one.
+function onTagClick(tag: TagView): void {
+  const isCharacter = tag.category === 'character'
+  if (!canManageAnime.value) {
+    void navigateTo(
+      isCharacter ? toCharacter({ tagName: tag.name, displayName: tag.name }) : toTag(tag.name),
+    )
+  } else if (isCharacter) void openCharacter(tag)
+  else void openTag(tag)
 }
 
 const editOpen = ref(false)
@@ -447,22 +488,8 @@ const assignModals = ref<{
   openSetCover: (image: NonNullable<typeof view.value>) => void
 } | null>(null)
 
-function moreSetAvatar(close: () => void): void {
-  if (view.value) assignModals.value?.openSetAvatar(view.value)
-  close()
-}
-function moreSetCover(close: () => void): void {
-  if (view.value) assignModals.value?.openSetCover(view.value)
-  close()
-}
-
 const assignEpisodeOpen = ref(false)
 const assignEpisodeSaving = ref(false)
-
-function moreSetSource(close: () => void): void {
-  assignEpisodeOpen.value = true
-  close()
-}
 
 async function onAssignSource(payload: { episodeId: string }): Promise<void> {
   if (!view.value) return
@@ -473,6 +500,24 @@ async function onAssignSource(payload: { episodeId: string }): Promise<void> {
     assignEpisodeOpen.value = false
   } finally {
     assignEpisodeSaving.value = false
+  }
+}
+
+async function update(changes: UpdateImageDto): Promise<void> {
+  if (!view.value) return
+  try {
+    show(await api.updateImage(view.value.id, changes))
+  } catch {
+    toasts.push(t('errors.saveFailed'), { tone: 'error' })
+  }
+}
+
+async function copyLink(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(location.origin + localePath(`/image/${id.value}`))
+    toasts.push(t('image.linkCopied'), { tone: 'success' })
+  } catch {
+    toasts.push(t('image.linkNotCopied'), { tone: 'error' })
   }
 }
 
@@ -513,21 +558,19 @@ async function toggleFavorite(event: MouseEvent): Promise<void> {
   }
 }
 
+function openOriginal(): void {
+  if (view.value?.url) window.open(view.value.url, '_blank', 'noopener')
+}
+
 const { downloading, download } = useDownload()
 async function downloadImage(): Promise<void> {
   const current = view.value
   if (!current?.url) return
-  const failed = await download([current])
-  if (failed.length) window.open(current.url, '_blank', 'noopener')
+  if ((await download([current])).length) openOriginal()
 }
 
 const deleteOpen = ref(false)
 const deleting = ref(false)
-
-function moreDelete(close: () => void): void {
-  deleteOpen.value = true
-  close()
-}
 
 async function confirmDelete(): Promise<void> {
   if (!view.value || deleting.value) return
@@ -570,10 +613,14 @@ useSeoMeta({
         ><template v-if="!isMobile">{{ t('common.back') }}</template></LButton
       >
       <nav class="ip__crumb mono" :aria-label="t('image.breadcrumb')">
-        <span>{{ t('nav.gallery').toUpperCase() }}</span>
+        <NuxtLink :to="localePath('/')" class="ip__crumb-link">{{
+          t('nav.gallery').toUpperCase()
+        }}</NuxtLink>
         <LIcon name="chevR" :size="11" />
         <template v-if="view?.seriesTitle">
-          <span>{{ view.seriesTitle.toUpperCase() }}</span>
+          <NuxtLink :to="localePath(`/library/${view.seriesId}`)" class="ip__crumb-link">{{
+            view.seriesTitle.toUpperCase()
+          }}</NuxtLink>
           <LIcon name="chevR" :size="11" />
         </template>
         <span class="ip__crumb-current">{{ t('image.crumbImage', { id: padId(id) }) }}</span>
@@ -604,7 +651,7 @@ useSeoMeta({
         @click="downloadImage"
         ><template v-if="!isMobile">{{ t('image.download') }}</template></LButton
       >
-      <LDropdown v-if="view && (canManageAnime || canSetSource || canDelete)" align="right">
+      <LDropdown v-if="view" align="right">
         <template #trigger="{ toggle }">
           <LButton
             variant="ghost"
@@ -616,18 +663,54 @@ useSeoMeta({
           >
         </template>
         <template #menu="{ close }">
-          <LMenuItem v-if="canSetSource" icon="film" @select="moreSetSource(close)">{{
-            t('image.setSource')
+          <LMenuItem icon="link" @select="(close(), copyLink())">{{
+            t('image.copyLink')
           }}</LMenuItem>
-          <LMenuItem v-if="canManageAnime" icon="user" @select="moreSetAvatar(close)">{{
-            t('selection.setAvatar')
+          <LMenuItem icon="external" @select="(close(), openOriginal())">{{
+            t('image.openOriginal')
           }}</LMenuItem>
-          <LMenuItem v-if="canManageAnime" icon="picture" @select="moreSetCover(close)">{{
-            t('selection.setCover')
-          }}</LMenuItem>
-          <LMenuItem v-if="canDelete" icon="trash" danger @select="moreDelete(close)">{{
-            t('common.delete')
-          }}</LMenuItem>
+          <LMenuDivider />
+          <template v-if="canSetSource">
+            <LMenuItem icon="film" @select="(close(), (assignEpisodeOpen = true))">{{
+              t('image.setSource')
+            }}</LMenuItem>
+            <LMenuItem
+              v-if="view.episodeId"
+              icon="unlink"
+              @select="(close(), update({ episodeId: null }))"
+              >{{ t('selection.unlink') }}</LMenuItem
+            >
+            <LMenuItem
+              v-if="view.sourceType === 'fanart'"
+              icon="film"
+              @select="(close(), update({ sourceType: 'screenshot' }))"
+              >{{ t('image.markScreenshot') }}</LMenuItem
+            >
+            <!-- Fanart belongs to no episode. -->
+            <LMenuItem
+              v-else
+              icon="picture"
+              @select="(close(), update({ sourceType: 'fanart', episodeId: null }))"
+              >{{ t('selection.markFanart') }}</LMenuItem
+            >
+          </template>
+          <LMenuDivider />
+          <template v-if="canManageAnime">
+            <LMenuItem icon="user" @select="(close(), assignModals?.openSetAvatar(view!))">{{
+              t('selection.setAvatar')
+            }}</LMenuItem>
+            <LMenuItem icon="picture" @select="(close(), assignModals?.openSetCover(view!))">{{
+              t('selection.setCover')
+            }}</LMenuItem>
+          </template>
+          <LMenuDivider />
+          <LMenuItem
+            v-if="canDelete"
+            icon="trash"
+            danger
+            @select="(close(), (deleteOpen = true))"
+            >{{ t('common.delete') }}</LMenuItem
+          >
         </template>
       </LDropdown>
     </header>
@@ -732,7 +815,11 @@ useSeoMeta({
           <div class="ip__source">
             <span class="ip__eyebrow mono">{{ t('image.source') }}</span>
             <template v-if="view.seriesTitle">
-              <div class="ip__title">{{ view.seriesTitle }}</div>
+              <NuxtLink
+                :to="localePath(`/library/${view.seriesId}`)"
+                class="ip__title ip__title--link"
+                >{{ view.seriesTitle }}</NuxtLink
+              >
               <div v-if="sourceLabel" class="ip__sub">{{ sourceLabel }}</div>
             </template>
             <div v-else class="ip__unassigned">{{ t('image.unassigned') }}</div>
@@ -756,6 +843,14 @@ useSeoMeta({
               <span class="ip__stat-val mono" :title="formatDateTime(view.createdAt, locale)">{{
                 formatDate(view.createdAt, locale)
               }}</span>
+            </div>
+            <div class="ip__stat">
+              <span class="ip__stat-key mono">{{ t('image.type') }}</span>
+              <span class="ip__stat-val mono">{{ t(`image.type_${view.sourceType}`) }}</span>
+            </div>
+            <div class="ip__stat">
+              <span class="ip__stat-key mono">{{ t('image.size') }}</span>
+              <span class="ip__stat-val mono">{{ formatBytes(view.fileSize, locale) }}</span>
             </div>
             <div class="ip__stat">
               <span class="ip__stat-key mono">{{ t('image.aspect') }}</span>
@@ -807,8 +902,8 @@ useSeoMeta({
                   :category="group.category"
                   :color="tag.color"
                   size="md"
-                  :clickable="canEditTags"
-                  @click="onTagClick(tag, $event)"
+                  clickable
+                  @select="onTagClick(tag)"
                 >
                   {{ tag.name }}
                 </LTagChip>
@@ -819,20 +914,14 @@ useSeoMeta({
       </div>
     </LAsyncState>
 
-    <TagEditPopover
-      v-if="popoverTag"
-      :model-tag="{
-        name: popoverTag.name,
-        category: popoverTag.category,
-        color: popoverTag.color,
-        count: popoverTag.count,
-      }"
-      :open="popoverOpen"
-      :centered="isMobile"
-      :style="isMobile ? undefined : { left: `${popoverPos.left}px`, top: `${popoverPos.top}px` }"
+    <TagEditModal
+      :tag="tagEditing"
+      :open="tagOpen"
+      :loading="tagId === null"
+      from-image
       @save="saveTag"
-      @delete="deleteTag"
-      @close="closeTagPopover"
+      @remove="takeTagOff"
+      @close="tagOpen = false"
     />
 
     <CharacterEditModal
@@ -905,10 +994,17 @@ useSeoMeta({
   min-width: 0;
   overflow: hidden;
 }
-.ip__crumb span {
+.ip__crumb span,
+.ip__crumb-link {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.ip__crumb-link {
+  transition: color var(--dur-fast);
+}
+.ip__crumb-link:hover {
+  color: var(--color-text);
 }
 .ip__crumb-current {
   color: var(--color-text2);
@@ -1147,6 +1243,7 @@ useSeoMeta({
   margin-bottom: 8px;
 }
 .ip__title {
+  display: block;
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.3px;
@@ -1191,6 +1288,9 @@ useSeoMeta({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ip__title--link:hover {
+  color: var(--color-accent-text);
 }
 .ip__stats {
   display: grid;

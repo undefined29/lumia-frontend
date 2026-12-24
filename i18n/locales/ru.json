@@ -286,11 +286,19 @@
     "addTagPlaceholder": "имя_тега",
     "addTag": "Добавить тег: {category}",
     "addCategoryTag": "добавить тег: {category}",
-    "saveTags": "Сохранить теги"
+    "saveTags": "Сохранить теги",
+    "copyLink": "Скопировать ссылку",
+    "linkCopied": "Ссылка скопирована",
+    "linkNotCopied": "Браузер не дал скопировать ссылку",
+    "openOriginal": "Открыть оригинал",
+    "markScreenshot": "Это скриншот",
+    "type": "ТИП",
+    "type_fanart": "фанарт",
+    "type_screenshot": "скриншот",
+    "size": "ВЕС"
   },
   "tagEdit": {
     "title": "Изменить тег",
-    "uses": "использований: {count}",
     "nameLabel": "ИМЯ",
     "categoryLabel": "КАТЕГОРИЯ",
     "colorLabel": "ЦВЕТ",
@@ -300,7 +308,6 @@
     "hexPlaceholder": "#rrggbb",
     "preview": "ПРЕВЬЮ",
     "deleteTag": "Удалить тег",
-    "affectsAll": "ЗАТРОНЕТ ВСЕ {count} ИЗОБРАЖЕНИЙ С ЭТИМ ТЕГОМ",
     "category": {
       "rating": "рейтинг",
       "character": "персонаж",
@@ -309,7 +316,12 @@
       "general": "общее",
       "meta": "мета",
       "year": "год"
-    }
+    },
+    "usedIn": "Используется в {count} изобр.",
+    "usedInSub": "изменения применяются везде",
+    "toImages": "Перейти к картинкам",
+    "takeOff": "Убрать с картинки",
+    "deleteQuestion": "Удалить тег «{name}» со всех картинок?"
   },
   "colorPicker": {
     "shade": "Насыщенность и яркость",
@@ -324,8 +336,6 @@
     "displayNameHint": "ПОКАЗЫВАЕТСЯ В СПИСКАХ И КАРТОЧКАХ",
     "tagName": "ИМЯ ТЕГА",
     "tagNameHint": "ИСПОЛЬЗУЕТСЯ В ПОИСКЕ · SNAKE_CASE · БЕЗ ПРОБЕЛОВ",
-    "usedIn": "Используется в {count} изобр.",
-    "usedInSub": "изменения применяются везде",
     "deleteCharacter": "Удалить персонажа",
     "pickAvatar": "ВЫБРАТЬ АВАТАР",
     "changeAvatar": "Изменить",
@@ -506,6 +516,7 @@
     "notEnoughPermissions": "У вас нет прав на загрузку.",
     "uploadFailed": "Не удалось загрузить. Попробуйте ещё раз.",
     "rateLimited": "Слишком много запросов. Подождите немного и попробуйте снова.",
-    "saveFailed": "Не удалось сохранить. Попробуйте ещё раз."
+    "saveFailed": "Не удалось сохранить. Попробуйте ещё раз.",
+    "loadFailed": "Не удалось загрузить. Попробуйте ещё раз."
   }
 }

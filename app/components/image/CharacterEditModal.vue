@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import type { AvatarChoice, CharacterEdit, CharacterView } from '~/types/view'
-import { formatCount } from '~/utils/format'
 import { categoryColorVar } from '~/utils/tags'
 
 const props = withDefaults(
@@ -20,7 +19,8 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const { toCharacter } = useGalleryLink()
 
 // The dialog shows the images to choose the avatar from, or asks about deleting, in place:
 // closing either goes back to the form with everything typed so far.
@@ -52,9 +52,6 @@ watch(
     if (color.value === undefined) color.value = known
   },
 )
-
-const usedInCount = computed(() => props.character?.usedInCount ?? 0)
-const usedInLabel = computed(() => formatCount(usedInCount.value, locale.value))
 
 // Only an existing character can get an avatar: it is saved in the character, not in the tag.
 const canPick = computed(() => !!props.character?.id && !props.loading)
@@ -174,13 +171,11 @@ function onSave(): void {
         />
 
         <LSkeleton v-if="loading" height="56px" radius="var(--radius-s)" />
-        <div v-else class="ce__usage">
-          <span class="ce__usage-badge mono">{{ usedInLabel }}</span>
-          <div class="ce__usage-text">
-            <span class="ce__usage-title">{{ t('charEdit.usedIn', { count: usedInCount }) }}</span>
-            <span class="ce__usage-sub mono">{{ t('charEdit.usedInSub') }}</span>
-          </div>
-        </div>
+        <TagUsage
+          v-else-if="character"
+          :count="character.usedInCount"
+          :to="toCharacter(character)"
+        />
       </div>
     </div>
 
@@ -312,42 +307,6 @@ function onSave(): void {
 .ce__color--unknown {
   opacity: 0;
   pointer-events: none;
-}
-.ce__usage {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  border-radius: var(--radius-s);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-}
-.ce__usage-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: 13px;
-  background: color-mix(in srgb, var(--cat-character) 13%, transparent);
-  color: var(--cat-character);
-  font-weight: 700;
-  font-size: 11px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.ce__usage-text {
-  display: flex;
-  flex-direction: column;
-}
-.ce__usage-title {
-  font-size: 12.5px;
-}
-.ce__usage-sub {
-  font-size: 10.5px;
-  color: var(--color-muted);
-  letter-spacing: 0.4px;
 }
 .ce__footer {
   display: flex;

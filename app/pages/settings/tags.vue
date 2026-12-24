@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import type { TagView } from '~/types/view'
 import type { TagCategory, TagResponseDto } from '~/types/tag'
 import { TAG_CATEGORIES } from '~/types/tag'
 import { narrowCategory, categoryColorVar } from '~/utils/tags'
+import { useInfiniteList } from '~/composables/useInfiniteList'
 
 definePageMeta({ layout: 'default' })
 
@@ -20,7 +21,6 @@ type TagRow = TagView & { id: number; count: number }
 
 const search = ref('')
 const categoryFilter = ref<TagCategory | null>(null)
-const tags = ref<TagRow[]>([])
 const editing = ref<TagRow | null>(null)
 const editorOpen = ref(false)
 
@@ -34,27 +34,46 @@ function mapRows(dtos: TagResponseDto[]): TagRow[] {
   }))
 }
 
-const resource = useAsyncResource(async () => {
-  tags.value = mapRows(await api.listTags())
-  return tags.value
-})
-
+const PAGE_SIZE = 100
 const SEARCH_DEBOUNCE_MS = 250
-let searchTimer: ReturnType<typeof setTimeout> | null = null
 
-async function fetchTags(): Promise<void> {
-  tags.value = mapRows(
-    await api.listTags({
+// What the loaded rows were asked for; it follows the inputs with a delay.
+const query = ref<{ search?: string; category?: TagCategory }>({})
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch([search, categoryFilter], () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    query.value = {
       search: search.value.trim() || undefined,
       category: categoryFilter.value ?? undefined,
-    }),
-  )
-}
-
-watch([search, categoryFilter], () => {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void fetchTags(), SEARCH_DEBOUNCE_MS)
+    }
+  }, SEARCH_DEBOUNCE_MS)
 })
+onUnmounted(() => clearTimeout(searchTimer))
+
+const list = useInfiniteList<TagRow>({
+  limit: PAGE_SIZE,
+  getId: (tag) => String(tag.id),
+  fetchPage: async ({ lastSeenId, limit }) => ({
+    items: mapRows(
+      await api.listTags({
+        ...query.value,
+        limit,
+        ...(lastSeenId ? { lastSeenId: Number(lastSeenId) } : {}),
+      }),
+    ),
+  }),
+  watch: [query],
+})
+const tags = list.items
+
+// The rows stay while a new search is loading, and the table has its own "nothing found".
+const status = computed(() =>
+  list.status.value === 'empty' || (list.status.value === 'loading' && tags.value.length)
+    ? 'success'
+    : list.status.value,
+)
+const countLabel = computed(() => `${tags.value.length}${list.hasMore.value ? '+' : ''}`)
 
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -117,10 +136,10 @@ function onDelete(): void {
 </script>
 
 <template>
-  <SettingsShell :tags-count="tags.length">
+  <SettingsShell fill :tags-count="countLabel">
     <div class="tags">
       <header class="tags__header">
-        <div class="tags__eyebrow mono">{{ t('settings.tagsTotal', { n: tags.length }) }}</div>
+        <div class="tags__eyebrow mono">{{ t('settings.tagsTotal', { n: countLabel }) }}</div>
         <h1 class="tags__title">{{ t('settings.tagsTitle') }}</h1>
         <p class="tags__desc">{{ t('settings.tagsDesc') }}</p>
       </header>
@@ -169,12 +188,15 @@ function onDelete(): void {
         </button>
       </div>
 
-      <LAsyncState
-        :status="resource.status.value"
-        :error="resource.error.value"
-        @retry="resource.retry"
-      >
-        <TagsTable :tags="filtered" :editable="canManageAnime" @edit="onEdit" />
+      <LAsyncState :status="status" :error="list.error.value" @retry="list.retry()">
+        <TagsTable
+          :tags="filtered"
+          :editable="canManageAnime"
+          :has-more="list.hasMore.value"
+          :loading-more="list.loadingMore.value"
+          @edit="onEdit"
+          @load-more="list.loadMore()"
+        />
       </LAsyncState>
     </div>
 

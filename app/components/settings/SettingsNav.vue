@@ -4,9 +4,9 @@ import { PERM_FLAGS } from './perms'
 import { hasPermission } from '~/utils/bitmask'
 
 defineProps<{
-  usersCount?: number | null
-  tagsCount?: number | null
-  charactersCount?: number | null
+  usersCount?: number | string | null
+  tagsCount?: number | string | null
+  charactersCount?: number | string | null
 }>()
 
 const { t } = useI18n()
@@ -66,8 +66,12 @@ const visibleFlags = computed(() =>
 
 function countFor(
   key: string,
-  p: { usersCount?: number | null; tagsCount?: number | null; charactersCount?: number | null },
-): number | null {
+  p: {
+    usersCount?: number | string | null
+    tagsCount?: number | string | null
+    charactersCount?: number | string | null
+  },
+): number | string | null {
   if (key === 'users') return p.usersCount ?? null
   if (key === 'tags') return p.tagsCount ?? null
   if (key === 'characters') return p.charactersCount ?? null

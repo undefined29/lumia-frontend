@@ -2,88 +2,72 @@
 import type { TagView } from '~/types/view'
 import { formatCount } from '~/utils/format'
 
-defineProps<{ tags: Array<TagView & { id: number; count: number }> }>()
-const emit = defineEmits<{ edit: [TagView & { id: number; count: number }] }>()
+type TagRow = TagView & { id: number; count: number }
+
+withDefaults(
+  defineProps<{
+    tags: TagRow[]
+    editable?: boolean
+    hasMore?: boolean
+    loadingMore?: boolean
+  }>(),
+  { editable: false, hasMore: false, loadingMore: false },
+)
+const emit = defineEmits<{ edit: [TagRow]; loadMore: [] }>()
 
 const { t, locale } = useI18n()
 </script>
 
 <template>
-  <div class="tags-table">
-    <div class="tags-table__head mono">
-      <span>{{ t('settings.tag') }}</span>
-      <span>{{ t('settings.category') }}</span>
-      <span>{{ t('settings.uses') }}</span>
+  <SettingsTable
+    columns="minmax(0, 1.8fr) minmax(0, 1fr) 100px 32px"
+    columns-narrow="minmax(0, 1fr) 64px 32px"
+    :count="tags.length"
+    :has-more="hasMore"
+    :loading-more="loadingMore"
+    @load-more="emit('loadMore')"
+  >
+    <template #head>
+      <span role="columnheader">{{ t('settings.tag') }}</span>
+      <span role="columnheader" class="stable__wide">{{ t('settings.category') }}</span>
+      <span role="columnheader">{{ t('settings.uses') }}</span>
       <span />
+    </template>
+
+    <div v-for="tag in tags" :key="tag.id" class="stable__row" role="row">
+      <span class="tags-table__chip" role="cell">
+        <LTagChip
+          :category="tag.category"
+          :color="tag.color"
+          size="md"
+          :clickable="editable"
+          @select="emit('edit', tag)"
+        >
+          {{ tag.name }}
+        </LTagChip>
+      </span>
+      <span class="tags-table__cat stable__wide mono" role="cell">{{ tag.category }}</span>
+      <span class="tags-table__uses mono" role="cell">{{ formatCount(tag.count, locale) }}</span>
+      <span role="cell">
+        <button
+          v-if="editable"
+          type="button"
+          class="tags-table__action"
+          :aria-label="t('common.edit')"
+          @click="emit('edit', tag)"
+        >
+          <LIcon name="edit" :size="13" />
+        </button>
+      </span>
     </div>
-    <div class="tags-table__body">
-      <div v-for="tag in tags" :key="tag.name" class="tags-table__row">
-        <span class="tags-table__chip">
-          <LTagChip
-            :category="tag.category"
-            :color="tag.color"
-            size="md"
-            clickable
-            @select="emit('edit', tag)"
-          >
-            {{ tag.name }}
-          </LTagChip>
-        </span>
-        <span class="tags-table__cat mono">{{ tag.category }}</span>
-        <span class="tags-table__uses mono">{{ formatCount(tag.count, locale) }}</span>
-        <div class="tags-table__actions">
-          <button
-            type="button"
-            class="tags-table__action"
-            :aria-label="t('common.edit')"
-            @click="emit('edit', tag)"
-          >
-            <LIcon name="edit" :size="13" />
-          </button>
-        </div>
-      </div>
-      <div v-if="tags.length === 0" class="tags-table__empty">
-        {{ t('settings.noTagsMatch') }}
-      </div>
-    </div>
-  </div>
+
+    <template #empty>{{ t('settings.noTagsMatch') }}</template>
+  </SettingsTable>
 </template>
 
 <style scoped>
-.tags-table {
-  border-radius: var(--radius-m);
-  border: 1px solid var(--color-border);
-  overflow: hidden;
-  background: var(--color-bg2);
-}
-.tags-table__head {
-  display: grid;
-  grid-template-columns: 1.8fr 1fr 100px 70px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--color-border);
-  font-size: 10px;
-  color: var(--color-muted);
-  letter-spacing: 1px;
-  background: var(--color-bg);
-}
-.tags-table__body {
-  max-height: calc(100dvh - 420px);
-  overflow-y: auto;
-}
-.tags-table__row {
-  display: grid;
-  grid-template-columns: 1.8fr 1fr 100px 70px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--color-border);
-  align-items: center;
-  font-size: 13px;
-}
-.tags-table__row:last-child {
-  border-bottom: 0;
-}
 .tags-table__chip {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
   min-width: 0;
 }
 .tags-table__cat {
@@ -96,14 +80,9 @@ const { t, locale } = useI18n()
   font-size: 12px;
   color: var(--color-text2);
 }
-.tags-table__actions {
-  display: flex;
-  gap: var(--space-1);
-  justify-content: flex-end;
-}
 .tags-table__action {
   color: var(--color-muted);
-  padding: 6px;
+  padding: 9px;
   border-radius: var(--radius-s);
   display: inline-flex;
   transition: background var(--dur-fast);
@@ -111,22 +90,5 @@ const { t, locale } = useI18n()
 .tags-table__action:hover {
   background: var(--color-surface2);
   color: var(--color-text2);
-}
-.tags-table__empty {
-  padding: 40px 16px;
-  text-align: center;
-  color: var(--color-muted);
-  font-size: 13px;
-}
-
-@media (max-width: 768px) {
-  .tags-table__head,
-  .tags-table__row {
-    grid-template-columns: 1fr 70px 56px;
-  }
-  .tags-table__head span:nth-child(2),
-  .tags-table__cat {
-    display: none;
-  }
 }
 </style>

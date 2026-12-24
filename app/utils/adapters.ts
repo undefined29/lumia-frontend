@@ -178,14 +178,14 @@ export function toCharacterView(
 ): CharacterView {
   return {
     id: char.id,
-    tagId: char.tagId,
+    tagId: char.tagId === null ? '' : String(char.tagId),
     tagName: char.tag,
     displayName: char.displayName,
     hue: hueFromId(char.id),
     avatarUrl: null,
     coverImageId: char.coverImageId,
     usedInCount: char.imagesCount ?? tag?.usageCount ?? 0,
-    color: tag?.colorOverride ?? null,
+    color: char.colorOverride !== undefined ? char.colorOverride : tag?.colorOverride,
   }
 }
 

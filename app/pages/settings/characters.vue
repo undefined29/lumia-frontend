@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { CharacterView } from '~/types/view'
-import type { TagResponseDto, UpdateTagDto } from '~/types/tag'
+import type { UpdateTagDto } from '~/types/tag'
 import { useInfiniteList } from '~/composables/useInfiniteList'
 import { useSelection } from '~/composables/useSelection'
 import { useMarqueeSelection, type ViewportRect } from '~/composables/useMarqueeSelection'
@@ -26,13 +26,17 @@ const PAGE_SIZE = 50
 const editing = ref<CharacterView | null>(null)
 const editorOpen = ref(false)
 
-let tagById: Map<string, TagResponseDto> | null = null
-async function tagMap(): Promise<Map<string, TagResponseDto>> {
-  if (!tagById) {
-    const tags = await api.listTags()
-    tagById = new Map(tags.map((tag) => [String(tag.id), tag]))
-  }
-  return tagById
+// Colours for a backend that does not send them with the characters: the most used
+// character tags, which are the characters at the top of the list.
+let topTagColors: Promise<Map<string, string | null>> | null = null
+async function resolveColors(views: CharacterView[]): Promise<void> {
+  if (views.every((view) => view.color !== undefined)) return
+  topTagColors ??= api
+    .listTags({ category: 'character', limit: 100 })
+    .then((tags) => new Map(tags.map((tag) => [String(tag.id), tag.colorOverride])))
+    .catch(() => new Map())
+  const colors = await topTagColors
+  for (const view of views) if (view.color === undefined) view.color = colors.get(view.tagId)
 }
 
 async function resolveAvatar(view: CharacterView): Promise<void> {
@@ -47,12 +51,9 @@ const list = useInfiniteList<CharacterView>({
   limit: PAGE_SIZE,
   getId: (character) => character.id,
   fetchPage: async ({ lastSeenId, limit }) => {
-    const [chars, tags] = await Promise.all([
-      api.listCharacters({ limit, ...(lastSeenId ? { lastSeenId } : {}) }),
-      tagMap(),
-    ])
-    const views = chars.map((char) => toCharacterView(char, tags.get(char.tagId) ?? null))
-    await Promise.all(views.map(resolveAvatar))
+    const chars = await api.listCharacters({ limit, ...(lastSeenId ? { lastSeenId } : {}) })
+    const views = chars.map((char) => toCharacterView(char))
+    await Promise.all([resolveColors(views), ...views.map(resolveAvatar)])
     return { items: views }
   },
 })
@@ -66,17 +67,12 @@ async function onOpen(character: CharacterView): Promise<void> {
   if (!canManageAnime.value) return
   editing.value = character
   editorOpen.value = true
-  try {
-    const tags = await api.listTags({ search: character.tagName })
-    const tag = tags.find((entry) => entry.name === character.tagName)
-    if (tag && editing.value?.id === character.id) {
-      editing.value = {
-        ...editing.value,
-        tagId: String(tag.id),
-        color: tag.colorOverride ?? null,
-      }
-    }
-  } catch {}
+  if (character.color !== undefined) return
+  const tags = await api.listTags({ search: character.tagName }).catch(() => [])
+  const tag = tags.find((entry) => entry.name === character.tagName)
+  if (editing.value?.id === character.id) {
+    editing.value = { ...editing.value, color: tag?.colorOverride ?? null }
+  }
 }
 
 function onClose(): void {
@@ -86,7 +82,7 @@ function onClose(): void {
 async function onSave(payload: {
   displayName: string
   tagName: string
-  color: string | null
+  color: string | null | undefined
 }): Promise<void> {
   const target = editing.value
   if (!target) return

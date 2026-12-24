@@ -4,13 +4,18 @@ import type { CharacterView } from '~/types/view'
 import { formatCount } from '~/utils/format'
 import { categoryColorVar } from '~/utils/tags'
 
-const props = defineProps<{
-  character: CharacterView | null
-  open: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    character: CharacterView | null
+    open: boolean
+    /** Only the tag is known so far; the rest of the character is on its way. */
+    loading?: boolean
+  }>(),
+  { loading: false },
+)
 
 const emit = defineEmits<{
-  save: [{ displayName: string; tagName: string; color: string | null }]
+  save: [{ displayName: string; tagName: string; color: string | null | undefined }]
   delete: []
   close: []
 }>()
@@ -19,23 +24,31 @@ const { t, locale } = useI18n()
 
 const displayName = ref('')
 const tagName = ref('')
-const color = ref<string | null>(null)
+const color = ref<string | null | undefined>()
 
 watch(
-  () => [props.open, props.character] as const,
+  () => [props.open, props.loading, props.character?.id] as const,
   ([isOpen]) => {
     if (!isOpen || !props.character) return
     displayName.value = props.character.displayName
     tagName.value = props.character.tagName
-    color.value = props.character.color ?? null
+    color.value = props.character.color
   },
   { immediate: true },
+)
+// Arrives after the dialog has opened when the list did not have it.
+watch(
+  () => props.character?.color,
+  (known) => {
+    if (color.value === undefined) color.value = known
+  },
 )
 
 const usedInCount = computed(() => props.character?.usedInCount ?? 0)
 const usedInLabel = computed(() => formatCount(usedInCount.value, locale.value))
 
 function onSave(): void {
+  if (props.loading) return
   const display = displayName.value.trim()
   const tag = tagName.value.trim()
   if (!display || !tag) return
@@ -69,7 +82,9 @@ function onSave(): void {
       <div class="ce__avatar-col">
         <span class="ce__label mono">{{ t('charEdit.avatar') }}</span>
         <div class="ce__avatar">
+          <LSkeleton v-if="loading" height="100%" radius="0" />
           <LImage
+            v-else
             :src="character?.avatarUrl"
             :hue="character?.hue ?? 200"
             :alt="character?.displayName ?? ''"
@@ -82,16 +97,30 @@ function onSave(): void {
 
       <div class="ce__fields">
         <LField :label="t('charEdit.displayName')" :hint="t('charEdit.displayNameHint')">
-          <input v-model="displayName" class="ce__input" :aria-label="t('charEdit.displayName')" />
+          <LSkeleton v-if="loading" height="38px" radius="var(--radius-m)" />
+          <input
+            v-else
+            v-model="displayName"
+            class="ce__input"
+            :aria-label="t('charEdit.displayName')"
+          />
         </LField>
 
         <LField :label="t('charEdit.tagName')" :hint="t('charEdit.tagNameHint')">
           <input v-model="tagName" class="ce__input mono" :aria-label="t('charEdit.tagName')" />
         </LField>
 
-        <LColorField v-model="color" :default-color="categoryColorVar('character')" />
+        <!-- Until the colour is known, nothing rather than a wrong one. -->
+        <LColorField
+          class="ce__color"
+          :class="{ 'ce__color--unknown': color === undefined }"
+          :model-value="color ?? null"
+          :default-color="categoryColorVar('character')"
+          @update:model-value="color = $event"
+        />
 
-        <div class="ce__usage">
+        <LSkeleton v-if="loading" height="56px" radius="var(--radius-s)" />
+        <div v-else class="ce__usage">
           <span class="ce__usage-badge mono">{{ usedInLabel }}</span>
           <div class="ce__usage-text">
             <span class="ce__usage-title">{{ t('charEdit.usedIn', { count: usedInCount }) }}</span>
@@ -107,7 +136,9 @@ function onSave(): void {
       </LButton>
       <span class="ce__spacer" />
       <LButton variant="ghost" @click="emit('close')">{{ t('common.cancel') }}</LButton>
-      <LButton variant="primary" icon="check" @click="onSave">{{ t('common.save') }}</LButton>
+      <LButton variant="primary" icon="check" :disabled="loading" @click="onSave">{{
+        t('common.save')
+      }}</LButton>
     </footer>
   </LModal>
 </template>
@@ -195,6 +226,13 @@ function onSave(): void {
   outline: none;
   border-color: var(--color-accent-text);
 }
+.ce__color {
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+.ce__color--unknown {
+  opacity: 0;
+  pointer-events: none;
+}
 .ce__usage {
   display: flex;
   align-items: center;
@@ -239,6 +277,16 @@ function onSave(): void {
   border-top: 1px solid var(--color-border);
 }
 @media (max-width: 768px) {
+  /* Three buttons do not fit in a row: saving gets one of its own. */
+  .ce__footer {
+    flex-wrap: wrap-reverse;
+  }
+  .ce__footer .ce__spacer {
+    display: none;
+  }
+  .ce__footer > * {
+    flex: 1 0 40%;
+  }
   .ce__body {
     grid-template-columns: 1fr;
   }

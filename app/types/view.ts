@@ -86,7 +86,8 @@ export interface CharacterView {
   avatarUrl: string | null
   coverImageId: string | null
   usedInCount: number
-  color: string | null
+  /** null: the colour of the category. undefined: not known yet. */
+  color: string | null | undefined
 }
 
 export interface UserView {

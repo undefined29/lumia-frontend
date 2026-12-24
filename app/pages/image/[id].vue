@@ -353,10 +353,26 @@ async function deleteTag(): Promise<void> {
 
 const character = ref<CharacterView | null>(null)
 const characterOpen = ref(false)
+const characterLoading = ref(false)
+let characterRequest = 0
 
 async function openCharacter(tag: TagView): Promise<void> {
+  const request = ++characterRequest
+  // What the tag itself says is on screen at once, its colour included.
+  const tagOnly: CharacterView = {
+    id: '',
+    tagId: '',
+    tagName: tag.name,
+    displayName: tag.name,
+    hue: 200,
+    avatarUrl: null,
+    coverImageId: null,
+    usedInCount: tag.count ?? 0,
+    color: tag.color ?? null,
+  }
+  character.value = tagOnly
+  characterLoading.value = true
   characterOpen.value = true
-  character.value = null
   try {
     const [charDto, tags] = await Promise.all([
       api.getCharacterByTag(tag.name).catch(() => null),
@@ -365,33 +381,32 @@ async function openCharacter(tag: TagView): Promise<void> {
     const tagDto = tags.find((entry) => entry.name === tag.name) ?? null
     if (charDto) {
       const charView = toCharacterView(charDto, tagDto)
+      if (charView.color === undefined) charView.color = tagOnly.color
       if (charView.coverImageId) {
         try {
           const img = await api.getImage(charView.coverImageId)
           charView.avatarUrl = thumbUrlFromKey(img.storageKey, baseCdnUrl, true) || null
         } catch {}
       }
+      if (request !== characterRequest) return
       character.value = charView
     } else {
+      if (request !== characterRequest) return
       character.value = {
-        id: '',
+        ...tagOnly,
         tagId: tagDto ? String(tagDto.id) : '',
-        tagName: tag.name,
-        displayName: tag.name,
-        hue: 200,
-        avatarUrl: null,
-        coverImageId: null,
-        usedInCount: tagDto?.usageCount ?? tag.count ?? 0,
-        color: tagDto?.colorOverride ?? tag.color ?? null,
+        usedInCount: tagDto?.usageCount ?? tagOnly.usedInCount,
+        color: tagDto?.colorOverride ?? tagOnly.color,
       }
     }
+    characterLoading.value = false
   } catch {
-    character.value = null
-    characterOpen.value = false
+    if (request === characterRequest) closeCharacter()
   }
 }
 
 function closeCharacter(): void {
+  characterRequest++
   characterOpen.value = false
   character.value = null
 }
@@ -399,7 +414,7 @@ function closeCharacter(): void {
 async function saveCharacter(payload: {
   displayName: string
   tagName: string
-  color: string | null
+  color: string | null | undefined
 }): Promise<void> {
   const target = character.value
   closeCharacter()
@@ -856,6 +871,7 @@ useSeoMeta({
     <CharacterEditModal
       :character="character"
       :open="characterOpen"
+      :loading="characterLoading"
       @save="saveCharacter"
       @delete="deleteCharacter"
       @close="closeCharacter"

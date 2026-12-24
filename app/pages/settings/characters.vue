@@ -23,6 +23,17 @@ useSeoMeta({
 
 const PAGE_SIZE = 50
 
+type ViewMode = 'cards' | 'table'
+const VIEW_KEY = 'lumia_characters_view'
+const view = ref<ViewMode>(
+  import.meta.client && localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'cards',
+)
+watch(view, (mode) => localStorage.setItem(VIEW_KEY, mode))
+const viewOptions = computed(() => [
+  { value: 'cards' as const, icon: 'grid', label: t('settings.viewCards') },
+  { value: 'table' as const, icon: 'menu', label: t('settings.viewTable') },
+])
+
 const editing = ref<CharacterView | null>(null)
 const editorOpen = ref(false)
 
@@ -128,6 +139,8 @@ async function onDelete(): Promise<void> {
   }
 }
 
+const countLabel = computed(() => `${list.items.value.length}${list.hasMore.value ? '+' : ''}`)
+
 const selection = useSelection('characters-selection')
 const orderedIds = computed(() => list.items.value.map((char) => char.id))
 
@@ -161,7 +174,7 @@ const { marquee, onPointerDown: onMarqueeStart } = useMarqueeSelection({
   hitTest: (rect) => listRef.value?.hitTest(rect) ?? [],
   selection,
   ignore: '.char-card, button, a',
-  enabled: () => canManageAnime.value,
+  enabled: () => canManageAnime.value && view.value === 'cards',
 })
 
 const confirmOpen = ref(false)
@@ -191,27 +204,44 @@ async function onConfirmDelete(): Promise<void> {
 </script>
 
 <template>
-  <SettingsShell :characters-count="list.items.value.length">
+  <SettingsShell :fill="view === 'table'" :characters-count="countLabel">
     <div
       ref="hostRef"
       class="chars"
-      :class="{ 'chars--selecting': marquee }"
+      :class="{ 'chars--selecting': marquee, 'chars--picked': selection.count.value }"
       @pointerdown="onMarqueeStart"
     >
       <header class="chars__header">
         <div class="chars__heading">
           <div class="chars__eyebrow mono">
-            {{ t('settings.charactersTotal', { n: list.items.value.length }) }}
+            {{ t('settings.charactersTotal', { n: countLabel }) }}
           </div>
           <h1 class="chars__title">{{ t('settings.charactersTitle') }}</h1>
         </div>
-        <LButton v-if="canManageAnime" variant="primary" icon="plus" size="md" @click="onNew">
-          {{ t('settings.newCharacter') }}
-        </LButton>
+        <div class="chars__tools">
+          <LSegmented v-model="view" :options="viewOptions" :label="t('settings.viewMode')" />
+          <LButton v-if="canManageAnime" variant="primary" icon="plus" size="md" @click="onNew">
+            {{ t('settings.newCharacter') }}
+          </LButton>
+        </div>
       </header>
 
       <LAsyncState :status="list.status.value" :error="list.error.value" @retry="list.retry()">
+        <CharactersTable
+          v-if="view === 'table'"
+          :characters="list.items.value"
+          :selected-ids="selection.selected.value"
+          :editable="canManageAnime"
+          :has-more="list.hasMore.value"
+          :loading-more="list.loadingMore.value"
+          @open="onOpen"
+          @select="onSelect"
+          @select-all="onSelectAll"
+          @clear="selection.clear()"
+          @load-more="list.loadMore()"
+        />
         <CharacterVirtual
+          v-else
           ref="listRef"
           :characters="list.items.value"
           :loading-more="list.loadingMore.value"
@@ -222,7 +252,7 @@ async function onConfirmDelete(): Promise<void> {
           @select="onSelect"
           @load-more="list.loadMore()"
         />
-        <div v-if="list.loadingMore.value" class="chars__more" role="status">
+        <div v-if="view === 'cards' && list.loadingMore.value" class="chars__more" role="status">
           <LSpinner :size="20" />
         </div>
       </LAsyncState>
@@ -293,6 +323,10 @@ async function onConfirmDelete(): Promise<void> {
 .chars--selecting {
   user-select: none;
 }
+/* Room to scroll the last rows out from under the selection bar. */
+.chars--picked {
+  padding-bottom: 64px;
+}
 .chars__marquee {
   position: absolute;
   z-index: var(--z-sticky);
@@ -308,6 +342,11 @@ async function onConfirmDelete(): Promise<void> {
   justify-content: space-between;
   gap: var(--space-4);
   margin-bottom: var(--space-6);
+}
+.chars__tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .chars__eyebrow {
   font-size: 11px;

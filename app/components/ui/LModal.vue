@@ -93,7 +93,9 @@ onUnmounted(() => {
   outline: none;
   width: 100%;
   max-height: calc(100dvh - 64px);
-  overflow: hidden;
+  /* Most dialogs scroll their middle; the others scroll whole. */
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--color-bg2);
   border: 1px solid var(--color-border-hi);
   border-radius: var(--radius-l);
@@ -108,6 +110,15 @@ onUnmounted(() => {
   }
   .modal__panel {
     max-height: 92dvh;
+  }
+}
+/* A phone on its side. */
+@media (max-height: 520px) {
+  .modal {
+    padding: 10px;
+  }
+  .modal__panel {
+    max-height: calc(100dvh - 20px);
   }
 }
 </style>

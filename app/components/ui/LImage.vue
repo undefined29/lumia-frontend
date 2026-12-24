@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { hueGradient } from '~/utils/hue'
+import { shownBefore } from '~/utils/shownImages'
 
 const props = withDefaults(
   defineProps<{
@@ -26,6 +27,7 @@ const props = withDefaults(
 const imgEl = ref<HTMLImageElement | null>(null)
 const failed = ref(false)
 const loaded = ref(false)
+const known = ref(!!props.src && shownBefore.has(props.src))
 
 const showImage = computed(() => !!props.src && !failed.value)
 const showPlaceholder = computed(() => !!props.placeholder && !loaded.value && !failed.value)
@@ -34,6 +36,7 @@ const objectFit = computed(() => (props.cover ? 'cover' : 'contain'))
 
 function onLoad(): void {
   loaded.value = true
+  if (props.src) shownBefore.add(props.src)
 }
 function onError(): void {
   failed.value = true
@@ -44,11 +47,12 @@ watch(
   () => {
     loaded.value = false
     failed.value = false
+    known.value = !!props.src && shownBefore.has(props.src)
   },
 )
 
 onMounted(() => {
-  if (imgEl.value?.complete && imgEl.value.naturalWidth > 0) loaded.value = true
+  if (imgEl.value?.complete && imgEl.value.naturalWidth > 0) onLoad()
 })
 </script>
 
@@ -73,11 +77,11 @@ onMounted(() => {
       ref="imgEl"
       :src="src!"
       :alt="alt"
-      loading="lazy"
-      decoding="async"
+      :loading="known ? 'eager' : 'lazy'"
+      :decoding="known ? 'sync' : 'async'"
       :draggable="false"
       class="img__el"
-      :class="{ 'img__el--loaded': loaded }"
+      :class="{ 'img__el--loaded': loaded, 'img__el--known': known }"
       :style="{ objectFit }"
       @load="onLoad"
       @error="onError"
@@ -118,6 +122,10 @@ onMounted(() => {
 .img__el {
   opacity: 0;
   transition: opacity var(--dur-base) var(--ease-out);
+}
+.img__el--known {
+  opacity: 1;
+  transition: none;
 }
 .img__el--loaded {
   opacity: 1;

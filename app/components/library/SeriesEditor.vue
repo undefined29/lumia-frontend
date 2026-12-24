@@ -250,6 +250,9 @@ async function remove(): Promise<void> {
   gap: 8px;
 }
 @media (max-width: 480px) {
+  .sed__cover {
+    flex-wrap: wrap;
+  }
   .sed__preview {
     width: 150px;
   }

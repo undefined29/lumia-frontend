@@ -235,6 +235,7 @@ async function onLogout(): Promise<void> {
   color: var(--color-muted);
 }
 .card__holder-name {
+  overflow-wrap: anywhere;
   margin-bottom: 12px;
   font-size: 22px;
   font-weight: 600;
@@ -264,6 +265,12 @@ async function onLogout(): Promise<void> {
   align-items: center;
   gap: 5px;
   color: var(--color-text2);
+}
+.card__field-value:not(.card__field-value--id) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .card__field-value--id {
   word-break: break-all;
@@ -300,9 +307,44 @@ async function onLogout(): Promise<void> {
 }
 
 @media (max-width: 520px) {
+  .card__body {
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px;
+  }
+  .card__avatar {
+    width: 72px;
+    height: 92px;
+  }
+  .card__grid {
+    gap: 10px 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .card,
   .card-shadow {
     width: calc(100vw - 32px);
+  }
+}
+@media (max-width: 360px) {
+  .card__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A phone on its side: the card is higher than the page. */
+@media (max-height: 560px) {
+  .profile {
+    overflow-y: auto;
+  }
+  .card {
+    position: relative;
+    top: 0;
+    left: 0;
+    margin: calc(var(--topnav-h) + 16px) auto 16px;
+    transform: none;
+  }
+  .card-shadow,
+  .profile__footer {
+    display: none;
   }
 }
 </style>

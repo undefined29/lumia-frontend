@@ -1,16 +1,13 @@
-.page-enter-active,
+/* Only fades: moving a whole page made the gallery jump, and the window scroll for a moment. */
+.page-enter-active {
+  transition: opacity var(--dur-base) var(--ease-out);
+}
 .page-leave-active {
-  transition:
-    opacity var(--dur-slow) var(--ease-out),
-    transform var(--dur-slow) var(--ease-out);
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
-.page-enter-from {
-  opacity: 0;
-  transform: translateY(8px);
-}
+.page-enter-from,
 .page-leave-to {
   opacity: 0;
-  transform: translateY(-6px);
 }
 
 .layout-enter-active,

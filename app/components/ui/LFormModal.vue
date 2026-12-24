@@ -126,7 +126,17 @@ function onClose(): void {
   color: var(--color-text2);
 }
 @media (max-width: 480px) {
-  .fmodal__foot {
+  /* With "Delete" three buttons do not fit in a row: saving gets one of its own, on top. */
+  .fmodal__foot:has(> :nth-child(4)) {
+    flex-wrap: wrap-reverse;
+  }
+  .fmodal__foot:has(> :nth-child(4)) .fmodal__spacer {
+    display: none;
+  }
+  .fmodal__foot:has(> :nth-child(4)) > * {
+    flex: 1 0 40%;
+  }
+  .fmodal__foot:has(.fmodal__question) {
     flex-wrap: wrap;
     justify-content: flex-end;
   }

@@ -13,7 +13,7 @@ const props = withDefaults(
 const emit = defineEmits<{ open: []; close: [] }>()
 
 const MENU_GAP = 4
-const MENU_MAX_H = 280
+const MENU_MAX_H = 440
 const VIEWPORT_MARGIN = 8
 const MIN_MENU_H = 120
 

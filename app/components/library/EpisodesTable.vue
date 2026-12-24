@@ -15,10 +15,16 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const { isMobile } = useBreakpoint()
+
+function details({ number, imagesCount: n }: EpisodeView): string {
+  const images = n ? ` · ${t('library.imagesCount', { n }, n).toLowerCase()}` : ''
+  return episodeLabel(number) + images
+}
 
 const columns = computed(() => [
   { key: 'picture', label: t('library.frame'), width: 80, narrow: '64px' },
-  { key: 'number', label: '№', width: 52, narrow: '40px' },
+  { key: 'number', label: '№', width: 52 },
   {
     key: 'title',
     label: t('library.episodeTitleLabel'),
@@ -26,7 +32,7 @@ const columns = computed(() => [
     narrow: 'minmax(0, 1fr)',
     required: true,
   },
-  { key: 'images', label: t('library.column.images'), width: 120, narrow: '56px' },
+  { key: 'images', label: t('library.column.images'), width: 120 },
 ])
 </script>
 
@@ -53,9 +59,13 @@ const columns = computed(() => [
       <span class="etable__num mono">{{ episodeLabel(episode.number) }}</span>
     </template>
     <template #cell-title="{ item: episode }">
-      <span class="etable__title" :class="{ 'etable__title--none': !episode.ownTitle }">{{
-        episode.title
-      }}</span>
+      <span class="etable__text">
+        <span class="etable__title" :class="{ 'etable__title--none': !episode.ownTitle }">{{
+          episode.title
+        }}</span>
+        <!-- A phone has no room for these columns. -->
+        <span v-if="isMobile" class="etable__sub mono">{{ details(episode) }}</span>
+      </span>
     </template>
     <template #cell-images="{ item: episode }">
       <span class="etable__num mono">
@@ -89,6 +99,18 @@ const columns = computed(() => [
 .etable__num {
   font-size: 12px;
   color: var(--color-text2);
+}
+.etable__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.etable__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  color: var(--color-muted);
 }
 .etable__title {
   overflow: hidden;

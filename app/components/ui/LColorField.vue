@@ -129,6 +129,13 @@ function onHexInput(value: string): void {
   flex-wrap: wrap;
   gap: 5px;
 }
+/* All in one row on a phone. */
+@media (max-width: 480px) {
+  .cfield__swatches {
+    gap: 4px;
+    justify-content: space-between;
+  }
+}
 .cfield__custom {
   width: 28px;
   height: 28px;
@@ -171,5 +178,10 @@ function onHexInput(value: string): void {
 .cfield__hex:focus {
   outline: none;
   border-color: var(--color-border-hi);
+}
+@media (max-width: 370px) {
+  .cfield__swatches {
+    justify-content: flex-start;
+  }
 }
 </style>

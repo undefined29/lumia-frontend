@@ -248,7 +248,9 @@ function onTouchCancel(): void {
       <LIcon name="star" :size="15" :stroke="image.favorite ? 0 : 2" />
     </button>
 
-    <span v-if="metaLabel && labels !== 'never'" class="gcard__meta mono">{{ metaLabel }}</span>
+    <span v-if="metaLabel && labels !== 'never' && tagLimit > 1" class="gcard__meta mono">{{
+      metaLabel
+    }}</span>
 
     <div v-if="labels !== 'never'" class="gcard__tags">
       <LTagChip
@@ -402,8 +404,7 @@ function onTouchCancel(): void {
   position: absolute;
   top: 8px;
   left: 8px;
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
   padding: 3px 7px;
   border-radius: var(--radius-pill);
   background: var(--glass-bg);
@@ -413,7 +414,8 @@ function onTouchCancel(): void {
   letter-spacing: 0.6px;
   border: 1px solid var(--color-border);
   transform: translateX(30px);
-  max-width: calc(100% - 46px);
+  /* Between the checkbox and the star. */
+  max-width: calc(100% - 80px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

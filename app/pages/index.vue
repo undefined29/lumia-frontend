@@ -147,8 +147,6 @@ watch(
   { deep: true },
 )
 
-const skeletonHeights = [220, 300, 180, 260, 200, 340, 240, 190, 280, 210, 320, 230]
-
 const query = computed<GalleryQuery>(() => {
   const f = filters.value
   const include = [
@@ -636,15 +634,7 @@ function ctxDelete(): void {
 
         <LAsyncState :status="list.status.value" :error="list.error.value" @retry="list.retry()">
           <template #loading>
-            <div class="gallery__skeleton">
-              <LSkeleton
-                v-for="(h, n) in skeletonHeights"
-                :key="n"
-                :height="`${h}px`"
-                radius="var(--radius-m)"
-                class="gallery__skeleton-item"
-              />
-            </div>
+            <GallerySkeleton :look="layout" />
           </template>
 
           <template #empty>
@@ -950,24 +940,6 @@ function ctxDelete(): void {
 }
 .gallery__totop-icn {
   transform: rotate(180deg);
-}
-.gallery__skeleton {
-  column-count: 3;
-  column-gap: 12px;
-}
-.gallery__skeleton-item {
-  break-inside: avoid;
-  margin-bottom: 12px;
-}
-@media (max-width: 1024px) {
-  .gallery__skeleton {
-    column-count: 2;
-  }
-}
-@media (max-width: 768px) {
-  .gallery__skeleton {
-    column-count: 1;
-  }
 }
 .gallery__empty {
   display: flex;

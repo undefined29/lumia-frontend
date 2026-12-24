@@ -137,7 +137,7 @@ function onToggleAdmin(): void {
 }
 .user-row__main {
   display: grid;
-  grid-template-columns: 1fr 180px 1fr 80px;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 180px) minmax(0, 1fr) 80px;
   padding: 11px 16px;
   align-items: center;
   font-size: 13px;

@@ -554,7 +554,12 @@ useSeoMeta({
             @retry="episodesResource.retry"
           >
             <template #loading>
-              <div class="episodes">
+              <LTableSkeleton
+                v-if="layout.episodesView === 'table'"
+                :row-height="58"
+                :checks="canManageAnime"
+              />
+              <div v-else class="episodes">
                 <LSkeleton v-for="n in 8" :key="n" height="72px" radius="var(--radius-m)" />
               </div>
             </template>
@@ -900,24 +905,31 @@ useSeoMeta({
   }
 }
 @media (max-width: 768px) {
+  /* As high as it needs to be: a long title must not run into the buttons. */
   .hero {
-    height: 280px;
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 280px;
+    padding: 18px 20px 24px;
   }
-  .hero__crumb {
-    right: 20px;
+  .hero__crumb,
+  .hero__actions,
+  .hero__info {
+    position: relative;
+    inset: auto;
   }
   .hero__actions {
-    top: 44px;
-    right: auto;
-    left: 20px;
-  }
-  .hero__title {
-    font-size: 36px;
-    letter-spacing: -1px;
+    flex-wrap: wrap;
+    margin: 14px 0 28px;
   }
   .hero__info {
-    left: 20px;
-    right: 20px;
+    margin-top: auto;
+  }
+  .hero__title {
+    overflow-wrap: anywhere;
+    font-size: 32px;
+    letter-spacing: -1px;
   }
   .body {
     padding: var(--space-5) var(--space-4) var(--space-8);

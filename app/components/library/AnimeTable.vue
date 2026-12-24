@@ -14,6 +14,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
+const { isMobile } = useBreakpoint()
 
 const columns = computed(() => {
   const column = (key: LibrarySort, extra: Partial<TableColumnDef>): TableColumnDef => ({
@@ -28,7 +29,7 @@ const columns = computed(() => {
     column('seasons', { width: 80 }),
     column('episodes', { width: 80 }),
     column('images', { width: 104 }),
-    column('rating', { width: 84, narrow: '64px' }),
+    column('rating', { width: 84 }),
     column('recent', { width: 120, hidden: true }),
   ]
 })
@@ -71,6 +72,9 @@ function onContextMenu(item: LibraryItem, event: MouseEvent): void {
           <span class="atable__title">{{ item.title }}</span>
           <span class="atable__sub">
             <span v-if="item.isOngoing" class="atable__ongoing">{{ t('library.ongoing') }} · </span>
+            <span v-if="isMobile && item.rating != null" class="atable__rating">
+              ★ {{ item.rating.toFixed(1) }} ·
+            </span>
             {{ item.titleSecondary }}
           </span>
         </span>

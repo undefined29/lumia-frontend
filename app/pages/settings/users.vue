@@ -240,7 +240,7 @@ async function onUpdatePermissions(id: string, permissions: number): Promise<voi
 }
 .users__head {
   display: grid;
-  grid-template-columns: 1fr 180px 1fr 80px;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 180px) minmax(0, 1fr) 80px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--color-border);
   font-size: 10px;

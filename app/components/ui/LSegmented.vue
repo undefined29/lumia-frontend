@@ -29,7 +29,7 @@ const emit = defineEmits<{ 'update:modelValue': [T] }>()
 <style scoped>
 .segmented {
   display: inline-flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
   height: 38px;
   padding: 4px;
@@ -41,7 +41,6 @@ const emit = defineEmits<{ 'update:modelValue': [T] }>()
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
   padding: 0 10px;
   border-radius: var(--radius-s);
   color: var(--color-muted);

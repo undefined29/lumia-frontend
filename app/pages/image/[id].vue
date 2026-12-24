@@ -1062,6 +1062,8 @@ useSeoMeta({
   flex: 1;
 }
 .ip__fav {
+  flex-shrink: 0;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -1439,6 +1441,12 @@ useSeoMeta({
   .ip__crumb {
     order: 3;
     width: 100%;
+  }
+  /* Only the name of the anime gives way. */
+  .ip__crumb > :first-child,
+  .ip__crumb > :last-child,
+  .ip__crumb > :deep(svg) {
+    flex-shrink: 0;
   }
   .ip__body {
     display: flex;

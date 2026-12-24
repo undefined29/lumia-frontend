@@ -249,4 +249,9 @@ function onSave(): void {
   padding: 16px;
   border-top: 1px solid var(--color-border);
 }
+@media (max-width: 360px) {
+  .it__footer {
+    flex-direction: column-reverse;
+  }
+}
 </style>

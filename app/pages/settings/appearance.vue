@@ -335,4 +335,19 @@ const canReset = computed(() => color.value !== defaultAccent)
     margin-left: 0;
   }
 }
+@media (max-width: 480px) {
+  .appr__swatches {
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .appr__swatch {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 370px) {
+  .appr__swatches {
+    justify-content: flex-start;
+  }
+}
 </style>

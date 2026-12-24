@@ -358,7 +358,8 @@ useSeoMeta({
         @retry="resource.retry"
       >
         <template #loading>
-          <div class="library__grid">
+          <LTableSkeleton v-if="layout.view === 'table'" :row-height="68" :rows="10" />
+          <div v-else class="library__grid">
             <LSkeleton
               v-for="n in columns * 2"
               :key="n"
@@ -568,6 +569,14 @@ useSeoMeta({
 @media (max-width: 768px) {
   .library {
     padding: var(--space-5) var(--space-4) var(--space-6);
+  }
+  .library__tools,
+  .library__search {
+    width: 100%;
+  }
+  .library__bar-label,
+  .library__bar-spacer {
+    display: none;
   }
 }
 </style>

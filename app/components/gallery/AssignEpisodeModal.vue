@@ -377,6 +377,7 @@ function onSave(): void {
   text-align: center;
 }
 .ae__footer {
+  flex-wrap: wrap;
   display: flex;
   justify-content: flex-end;
   gap: 10px;

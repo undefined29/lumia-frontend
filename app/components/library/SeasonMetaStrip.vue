@@ -107,4 +107,13 @@ const imagesPerEp = computed(() => t('library.imagesPerEp', { count: props.seaso
 .strip__spacer {
   flex: 1;
 }
+@media (max-width: 768px) {
+  .strip {
+    gap: 14px 24px;
+  }
+  /* The row breaks anywhere: a line at its end divides nothing. */
+  .strip__divider {
+    display: none;
+  }
+}
 </style>

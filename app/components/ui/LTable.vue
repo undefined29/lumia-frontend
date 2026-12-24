@@ -101,6 +101,7 @@ const visible = computed(() =>
 
 function measure(): void {
   if (!root.value || !body.value) return
+  tableWidth.value = root.value.clientWidth
   // What shows of the table, whether it scrolls itself or with the page.
   const frame = root.value.getBoundingClientRect()
   const top = Math.max(frame.top, 0)
@@ -165,11 +166,33 @@ const arrangement = useTableColumns(
   computed(() => props.columns),
 )
 // A phone has room for a few columns only, and those are given.
-const shown = computed(() =>
-  isMobile.value
-    ? props.columns.filter((column) => column.narrow)
-    : arrangement.ordered.value.filter(arrangement.isShown),
-)
+const shown = computed(() => {
+  if (isMobile.value) return props.columns.filter((column) => column.narrow)
+  const chosen = arrangement.ordered.value.filter(arrangement.isShown)
+  return tableWidth.value ? dropToFit(chosen, tableWidth.value) : chosen
+})
+
+const tableWidth = ref(0)
+const CELL_GAP = 12
+/** Padding of a row, and the cell for the actions. */
+const ROW_EXTRA = 2 * 16 + 36
+const CHECK_EXTRA = 32 + CELL_GAP
+/** In a window too narrow for all columns the last ones are left out until it is wider. */
+function dropToFit(columns: TableColumnDef[], width: number): TableColumnDef[] {
+  const { widths } = arrangement.setting.value
+  // One that the user has made narrower needs no more than that.
+  const need = (column: TableColumnDef): number =>
+    Math.min(widths[column.key] ?? Infinity, column.width ?? minOf(column)) + CELL_GAP
+  let rest = width - ROW_EXTRA - (checks.value ? CHECK_EXTRA : 0)
+  for (const column of columns) rest -= need(column)
+  const result = [...columns]
+  for (let i = result.length - 1; i >= 0 && rest < 0; i--) {
+    if (result[i]!.required) continue
+    rest += need(result[i]!)
+    result.splice(i, 1)
+  }
+  return result
+}
 
 /** Widths while an edge is dragged. */
 const draft = ref<Record<string, number>>({})

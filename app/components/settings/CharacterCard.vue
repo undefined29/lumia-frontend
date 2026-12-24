@@ -152,6 +152,12 @@ function onCheckbox(event: MouseEvent): void {
   flex: 1;
   min-width: 0;
 }
+.char-card__name,
+.char-card__tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .char-card__name {
   font-size: 15px;
   font-weight: 500;
@@ -163,6 +169,7 @@ function onCheckbox(event: MouseEvent): void {
   margin-bottom: 4px;
 }
 .char-card__usage {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 5px;

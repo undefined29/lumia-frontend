@@ -40,7 +40,7 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
-const { isMobile } = useBreakpoint()
+const { isMobile, width: screenWidth } = useBreakpoint()
 
 const columns = useGalleryColumns(() => props.sortable)
 const sorted = computed(() => {
@@ -50,13 +50,15 @@ const sorted = computed(() => {
 /** Columns that are one short text. */
 const PLAIN = TABLE_COLUMNS.filter((column) => column !== 'series')
 // Every picture gets the same place, as wide as a screenshot, so that the texts line up.
-const picture = computed(() => ({
-  height: props.look.rowHeight - 10,
-  width: Math.round(((props.look.rowHeight - 10) * 16) / 9),
-}))
+const picture = computed(() => {
+  const width = ((props.look.rowHeight - 10) * 16) / 9
+  // A phone needs the room for the texts as well.
+  const shown = Math.round(isMobile.value ? Math.min(width, screenWidth.value * 0.23) : width)
+  return { height: Math.round((shown * 9) / 16), width: shown }
+})
 const twoLines = computed(() => props.look.rowHeight >= 52)
 
-const MAX_CHARACTERS = 2
+const shownCharacters = computed(() => (isMobile.value ? 1 : 2))
 function characters(image: ImageView) {
   return image.tagGroups.character ?? []
 }
@@ -152,7 +154,7 @@ defineExpose({
         <span class="gtable__text">
           <span class="gtable__chips">
             <LTagChip
-              v-for="tag in characters(image).slice(0, MAX_CHARACTERS)"
+              v-for="tag in characters(image).slice(0, shownCharacters)"
               :key="tag.name"
               category="character"
               :color="tag.color"
@@ -160,8 +162,8 @@ defineExpose({
             >
               {{ tag.name }}
             </LTagChip>
-            <span v-if="characters(image).length > MAX_CHARACTERS" class="gtable__muted mono">
-              +{{ characters(image).length - MAX_CHARACTERS }}
+            <span v-if="characters(image).length > shownCharacters" class="gtable__muted mono">
+              +{{ characters(image).length - shownCharacters }}
             </span>
             <span v-if="!characters(image).length" class="gtable__muted">
               {{ t('galleryLook.noCharacters') }}
@@ -235,6 +237,12 @@ defineExpose({
   align-items: center;
   gap: 5px;
   min-width: 0;
+}
+.gtable__chips > .chip {
+  min-width: 0;
+}
+.gtable__chips > .gtable__muted {
+  flex-shrink: 0;
 }
 .gtable__muted {
   font-size: 12px;

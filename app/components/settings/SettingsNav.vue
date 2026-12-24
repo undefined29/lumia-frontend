@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { PERM_FLAGS } from './perms'
 import { hasPermission } from '~/utils/bitmask'
 
@@ -10,6 +10,15 @@ defineProps<{
 }>()
 
 const { t } = useI18n()
+
+// On a phone the tabs are a row that scrolls: show the one that is open.
+const root = ref<HTMLElement | null>(null)
+onMounted(() => {
+  const tab = root.value?.querySelector<HTMLElement>('.snav__tab--active')
+  if (root.value && tab) {
+    root.value.scrollLeft = tab.offsetLeft - (root.value.clientWidth - tab.offsetWidth) / 2
+  }
+})
 const localePath = useLocalePath()
 const { isAdmin, mask } = usePermissions()
 
@@ -80,7 +89,7 @@ function countFor(
 </script>
 
 <template>
-  <aside class="snav">
+  <aside ref="root" class="snav">
     <div class="snav__label mono">{{ t('settings.section') }}</div>
 
     <div v-for="group in groups" :key="group.key" class="snav__group">
@@ -235,20 +244,35 @@ function countFor(
   margin-left: auto;
 }
 
+/* One row on a phone, that scrolls when it is longer. */
 @media (max-width: 768px) {
   .snav {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    padding: 8px var(--space-4);
     border-right: 0;
     border-bottom: 1px solid var(--color-border);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .snav::-webkit-scrollbar,
+  .snav__label,
+  .snav__group-title,
+  .snav__legend,
+  .snav__tab-count {
+    display: none;
+  }
+  .snav__group + .snav__group {
+    margin-top: 0;
   }
   .snav__tabs {
     flex-direction: row;
-    flex-wrap: wrap;
   }
   .snav__tab {
     width: auto;
-  }
-  .snav__legend {
-    display: none;
+    padding: 9px 11px;
+    white-space: nowrap;
   }
 }
 </style>

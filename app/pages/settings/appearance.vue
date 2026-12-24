@@ -160,9 +160,16 @@ const canReset = computed(() => color.value !== defaultAccent)
 }
 .appr__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  /* As high as with the button, which is not always there. */
+  min-height: 30px;
+  margin-bottom: var(--space-3);
+}
+.appr__row > .appr__label {
+  margin-bottom: 0;
 }
 .appr__label {
   display: flex;
@@ -188,6 +195,7 @@ const canReset = computed(() => color.value !== defaultAccent)
   color: var(--color-muted);
 }
 .appr__reset {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;

@@ -148,6 +148,7 @@ function onMenuButton(event: MouseEvent): void {
   padding: 14px 12px 11px;
 }
 .poster__title {
+  overflow-wrap: anywhere;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -0.2px;

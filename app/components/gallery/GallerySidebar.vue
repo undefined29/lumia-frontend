@@ -1062,13 +1062,16 @@ function animeGradient(hue: number): string {
   font-size: 13px;
 }
 .opt__label {
-  flex: 1 0 auto;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 13px;
   white-space: nowrap;
 }
 .opt__hint {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex-shrink: 0;
+  max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

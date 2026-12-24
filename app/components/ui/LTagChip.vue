@@ -105,6 +105,7 @@ const color = computed(() => props.color || categoryColorVar(props.category))
   margin-left: 2px;
 }
 .chip__remove {
+  flex-shrink: 0;
   margin-left: 2px;
   opacity: 0.6;
   display: inline-flex;

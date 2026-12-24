@@ -17,6 +17,15 @@ export interface UserResponseDto {
   avatarUrl: string | null
   permissions?: number
   imagesCount?: number
+  /**
+   * Accent colour saved in the account, only for the current user. null: never picked.
+   * Absent when the backend does not store it yet.
+   */
+  accentColor?: string | null
+}
+
+export interface UpdateSettingsDto {
+  accentColor: string | null
 }
 
 export interface UpdatePermissionsDto {

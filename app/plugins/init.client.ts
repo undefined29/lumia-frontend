@@ -10,6 +10,8 @@ export default defineNuxtPlugin(async () => {
   const userStore = useUserStore()
   userStore.init()
 
+  useAccentSync()
+
   if (!userStore.token) {
     const { bootstrapSession } = useAuth()
     await bootstrapSession()

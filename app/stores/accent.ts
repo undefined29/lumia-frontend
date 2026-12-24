@@ -19,6 +19,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
 ] as const
 
 const STORAGE_KEY = 'lumia_accent'
+const SAVED_KEY = 'lumia_accent_saved'
 const STYLE_ID = 'lumia-accent'
 const HEX_RE = /^#[0-9a-f]{6}$/
 
@@ -62,6 +63,11 @@ function buildAccentCss(hex: string): string {
 export const useAccentStore = defineStore('accent', {
   state: () => ({
     color: DEFAULT_ACCENT as string,
+    /**
+     * Whether the user's account has this colour. null: picked before accounts stored it.
+     * See useAccentSync.
+     */
+    saved: null as boolean | null,
     initialized: false,
   }),
 
@@ -74,6 +80,8 @@ export const useAccentStore = defineStore('accent', {
       if (this.initialized || !import.meta.client) return
       const stored = localStorage.getItem(STORAGE_KEY)
       this.color = (stored && normalizeHex(stored)) || DEFAULT_ACCENT
+      const saved = localStorage.getItem(SAVED_KEY)
+      this.saved = saved === null ? null : saved === 'yes'
       this.apply()
       this.initialized = true
     },
@@ -96,12 +104,25 @@ export const useAccentStore = defineStore('accent', {
       document.head.appendChild(el)
     },
 
+    store(color: string, saved: boolean) {
+      this.color = color
+      this.saved = saved
+      if (import.meta.client) {
+        localStorage.setItem(STORAGE_KEY, color)
+        localStorage.setItem(SAVED_KEY, saved ? 'yes' : 'no')
+      }
+      this.apply()
+    },
+
+    /** The user picked a colour. */
     setAccent(color: string) {
       const hex = normalizeHex(color)
-      if (!hex) return
-      this.color = hex
-      if (import.meta.client) localStorage.setItem(STORAGE_KEY, hex)
-      this.apply()
+      if (hex && hex !== this.color) this.store(hex, false)
+    },
+
+    /** Take the colour that is in the account. null: the default one. */
+    adopt(color: string | null) {
+      this.store((color && normalizeHex(color)) || DEFAULT_ACCENT, true)
     },
 
     reset() {

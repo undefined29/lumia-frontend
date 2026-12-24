@@ -4,6 +4,7 @@ import { parseTimestampSeconds } from '~/utils/timecode'
 import type {
   UserResponseDto,
   UpdatePermissionsDto,
+  UpdateSettingsDto,
   TagResponseDto,
   AutocompleteTagResponseDto,
   TagListQuery,
@@ -225,6 +226,8 @@ export function useApi() {
 
   const api = {
     me: () => $apiFetch<UserResponseDto>('/users/@me'),
+    updateSettings: (body: UpdateSettingsDto) =>
+      $apiFetch<UserResponseDto>('/users/@me/settings', { method: 'PATCH', body }),
     getUser: (id: string) => $apiFetch<UserResponseDto>(`/users/${id}`),
     listUsers: (query: { search?: string; lastSeenId?: string; limit?: number } = {}) =>
       $apiFetch<UserResponseDto[]>('/users', { query }),

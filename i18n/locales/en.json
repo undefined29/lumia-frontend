@@ -310,6 +310,12 @@
       "year": "year"
     }
   },
+  "colorPicker": {
+    "shade": "Saturation and brightness",
+    "shadeValue": "saturation {s}%, brightness {v}%",
+    "hue": "Hue",
+    "fromScreen": "Pick a color from the screen"
+  },
   "charEdit": {
     "title": "EDIT CHARACTER",
     "avatar": "AVATAR",

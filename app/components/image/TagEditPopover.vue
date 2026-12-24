@@ -28,17 +28,6 @@ const emit = defineEmits<{
 
 const { locale } = useI18n()
 
-const TAG_PRESETS: readonly string[] = [
-  '#ff5d8a',
-  '#ffa657',
-  '#fbbf24',
-  '#9affad',
-  '#5eead4',
-  '#4ecbff',
-  '#c084fc',
-  '#f472b6',
-]
-
 const name = ref(props.modelTag.name)
 const category = ref<TagCategory>(props.modelTag.category)
 const color = ref<string | null>(props.modelTag.color ?? null)
@@ -84,7 +73,6 @@ function onSave(): void {
         :color="color"
         :effective-color="effectiveColor"
         :usage-label="usageLabel"
-        :presets="TAG_PRESETS"
         @update:name="name = $event"
         @update:category="category = $event"
         @update:color="color = $event"
@@ -111,7 +99,6 @@ function onSave(): void {
         :color="color"
         :effective-color="effectiveColor"
         :usage-label="usageLabel"
-        :presets="TAG_PRESETS"
         @update:name="name = $event"
         @update:category="category = $event"
         @update:color="color = $event"

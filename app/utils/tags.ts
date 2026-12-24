@@ -12,6 +12,18 @@ export const TAG_LABELS: Record<TagCategory, string> = {
   year: 'year',
 }
 
+/** Colours offered for a tag next to the colour of its category. */
+export const TAG_COLOR_PRESETS: readonly string[] = [
+  '#ff5d8a',
+  '#ffa657',
+  '#fbbf24',
+  '#9affad',
+  '#5eead4',
+  '#4ecbff',
+  '#c084fc',
+  '#f472b6',
+]
+
 export function categoryColorVar(category: TagCategory): string {
   return `var(--cat-${category})`
 }

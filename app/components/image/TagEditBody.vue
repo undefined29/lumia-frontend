@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import type { TagCategory } from '~/types/tag'
 import { TAG_CATEGORIES } from '~/types/tag'
 import { categoryColorVar } from '~/utils/tags'
 
-const props = defineProps<{
+defineProps<{
   name: string
   category: TagCategory
   color: string | null
   effectiveColor: string
   usageLabel: string
-  presets: readonly string[]
 }>()
 
 const emit = defineEmits<{
@@ -24,21 +22,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const categories = TAG_CATEGORIES
-
-const isCustomColor = computed(() => !!props.color && !props.presets.includes(props.color))
-const pickerValue = computed(() =>
-  props.color && /^#[0-9a-fA-F]{6}$/.test(props.color) ? props.color : '#8b9cff',
-)
-
-function onHexInput(value: string): void {
-  const trimmed = value.trim()
-  if (!trimmed) {
-    emit('update:color', null)
-    return
-  }
-  const hex = trimmed.startsWith('#') ? trimmed : `#${trimmed}`
-  if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(hex)) emit('update:color', hex)
-}
 </script>
 
 <template>
@@ -100,61 +83,12 @@ function onHexInput(value: string): void {
       </div>
     </div>
 
-    <div class="teb__block">
-      <div class="teb__color-head">
-        <span class="teb__label mono">{{ t('tagEdit.colorLabel') }}</span>
-        <button
-          type="button"
-          class="teb__default mono"
-          :class="{ 'teb__default--on': color }"
-          @click="emit('update:color', null)"
-        >
-          {{ t('tagEdit.useCategoryDefault') }}
-        </button>
-      </div>
-      <div class="teb__swatches">
-        <LColorSwatch
-          :color="categoryColorVar(category)"
-          :active="!color"
-          :label="t('tagEdit.categoryDefault')"
-          @select="emit('update:color', null)"
-        />
-        <LColorSwatch
-          v-for="preset in presets"
-          :key="preset"
-          :color="preset"
-          :active="color === preset"
-          :label="preset"
-          @select="emit('update:color', preset)"
-        />
-        <label
-          class="teb__custom"
-          :class="{ 'teb__custom--active': isCustomColor }"
-          :title="t('tagEdit.customColor')"
-          :aria-label="t('tagEdit.customColor')"
-        >
-          <input
-            type="color"
-            class="teb__custom-native"
-            :value="pickerValue"
-            @input="emit('update:color', ($event.target as HTMLInputElement).value)"
-          />
-          <span
-            class="teb__custom-fill"
-            :style="isCustomColor && color ? { background: color } : undefined"
-          >
-            <LIcon v-if="!isCustomColor" name="plus" :size="14" :stroke="2.5" />
-          </span>
-        </label>
-      </div>
-      <input
-        class="teb__hex mono"
-        :value="color ?? ''"
-        :placeholder="t('tagEdit.hexPlaceholder')"
-        :aria-label="t('tagEdit.customColor')"
-        @input="onHexInput(($event.target as HTMLInputElement).value)"
-      />
-    </div>
+    <LColorField
+      class="teb__block"
+      :model-value="color"
+      :default-color="categoryColorVar(category)"
+      @update:model-value="emit('update:color', $event)"
+    />
 
     <div class="teb__preview">
       <span class="teb__label mono">{{ t('tagEdit.preview') }}</span>
@@ -251,76 +185,6 @@ function onHexInput(value: string): void {
   text-transform: uppercase;
   border-radius: var(--radius-pill);
   border: 1px solid;
-}
-.teb__color-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-.teb__color-head .teb__label {
-  margin-bottom: 0;
-}
-.teb__default {
-  font-size: 10px;
-  letter-spacing: 0.6px;
-  color: var(--color-muted);
-  text-transform: uppercase;
-}
-.teb__default--on {
-  color: var(--color-accent-text);
-}
-.teb__swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.teb__custom {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-s);
-  border: 1.5px dashed var(--color-border-hi);
-  padding: 3px;
-  display: inline-flex;
-  cursor: pointer;
-}
-.teb__custom--active {
-  border-style: solid;
-}
-.teb__custom-native {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  border: none;
-  padding: 0;
-}
-.teb__custom-fill {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  border-radius: 4px;
-  color: var(--color-muted);
-}
-.teb__hex {
-  margin-top: 8px;
-  width: 100%;
-  height: 30px;
-  padding: 0 10px;
-  background: var(--color-surface2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-s);
-  color: var(--color-text);
-  font-size: 12px;
-}
-.teb__hex:focus {
-  outline: none;
-  border-color: var(--color-border-hi);
 }
 .teb__preview {
   display: flex;

@@ -17,17 +17,6 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 
-const COLOR_PRESETS: readonly string[] = [
-  '#ff5d8a',
-  '#ffa657',
-  '#fbbf24',
-  '#9affad',
-  '#5eead4',
-  '#4ecbff',
-  '#c084fc',
-  '#f472b6',
-]
-
 const displayName = ref('')
 const tagName = ref('')
 const color = ref<string | null>(null)
@@ -43,24 +32,8 @@ watch(
   { immediate: true },
 )
 
-const defaultColor = categoryColorVar('character')
 const usedInCount = computed(() => props.character?.usedInCount ?? 0)
 const usedInLabel = computed(() => formatCount(usedInCount.value, locale.value))
-
-const isCustomColor = computed(() => !!color.value && !COLOR_PRESETS.includes(color.value))
-const pickerValue = computed(() =>
-  color.value && /^#[0-9a-fA-F]{6}$/.test(color.value) ? color.value : '#8b9cff',
-)
-
-function onHexInput(value: string): void {
-  const trimmed = value.trim()
-  if (!trimmed) {
-    color.value = null
-    return
-  }
-  const hex = trimmed.startsWith('#') ? trimmed : `#${trimmed}`
-  if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(hex)) color.value = hex
-}
 
 function onSave(): void {
   const display = displayName.value.trim()
@@ -116,61 +89,7 @@ function onSave(): void {
           <input v-model="tagName" class="ce__input mono" :aria-label="t('charEdit.tagName')" />
         </LField>
 
-        <div class="ce__color">
-          <div class="ce__color-head">
-            <span class="ce__label mono">{{ t('tagEdit.colorLabel') }}</span>
-            <button
-              type="button"
-              class="ce__default mono"
-              :class="{ 'ce__default--on': color }"
-              @click="color = null"
-            >
-              {{ t('tagEdit.useCategoryDefault') }}
-            </button>
-          </div>
-          <div class="ce__swatches">
-            <LColorSwatch
-              :color="defaultColor"
-              :active="!color"
-              :label="t('tagEdit.categoryDefault')"
-              @select="color = null"
-            />
-            <LColorSwatch
-              v-for="preset in COLOR_PRESETS"
-              :key="preset"
-              :color="preset"
-              :active="color === preset"
-              :label="preset"
-              @select="color = preset"
-            />
-            <label
-              class="ce__custom"
-              :class="{ 'ce__custom--active': isCustomColor }"
-              :title="t('tagEdit.customColor')"
-              :aria-label="t('tagEdit.customColor')"
-            >
-              <input
-                type="color"
-                class="ce__custom-native"
-                :value="pickerValue"
-                @input="color = ($event.target as HTMLInputElement).value"
-              />
-              <span
-                class="ce__custom-fill"
-                :style="isCustomColor && color ? { background: color } : undefined"
-              >
-                <LIcon v-if="!isCustomColor" name="plus" :size="14" :stroke="2.5" />
-              </span>
-            </label>
-          </div>
-          <input
-            class="ce__hex mono"
-            :value="color ?? ''"
-            :placeholder="t('tagEdit.hexPlaceholder')"
-            :aria-label="t('tagEdit.customColor')"
-            @input="onHexInput(($event.target as HTMLInputElement).value)"
-          />
-        </div>
+        <LColorField v-model="color" :default-color="categoryColorVar('character')" />
 
         <div class="ce__usage">
           <span class="ce__usage-badge mono">{{ usedInLabel }}</span>
@@ -275,80 +194,6 @@ function onSave(): void {
 .ce__input:focus {
   outline: none;
   border-color: var(--color-accent-text);
-}
-.ce__color-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
-.ce__label {
-  display: block;
-  font-size: 10px;
-  color: var(--color-muted);
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-}
-.ce__default {
-  font-size: 10px;
-  letter-spacing: 0.6px;
-  color: var(--color-muted);
-  text-transform: uppercase;
-}
-.ce__default--on {
-  color: var(--color-accent-text);
-}
-.ce__swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.ce__custom {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-s);
-  border: 1.5px dashed var(--color-border-hi);
-  padding: 3px;
-  display: inline-flex;
-  cursor: pointer;
-}
-.ce__custom--active {
-  border-style: solid;
-}
-.ce__custom-native {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  border: none;
-  padding: 0;
-}
-.ce__custom-fill {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  border-radius: 4px;
-  color: var(--color-muted);
-}
-.ce__hex {
-  margin-top: 8px;
-  width: 100%;
-  height: 30px;
-  padding: 0 10px;
-  background: var(--color-surface2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-s);
-  color: var(--color-text);
-  font-size: 12px;
-}
-.ce__hex:focus {
-  outline: none;
-  border-color: var(--color-border-hi);
 }
 .ce__usage {
   display: flex;

@@ -81,13 +81,25 @@ const canReset = computed(() => color.value !== defaultAccent)
         <p class="appr__hint">{{ t('settings.accentCustomHint') }}</p>
 
         <div class="appr__custom">
-          <input
-            type="color"
-            class="appr__picker"
-            :value="isValidCustom ? customHex : color"
-            :aria-label="t('settings.accentCustom')"
-            @input="onCustomInput(($event.target as HTMLInputElement).value)"
-          />
+          <LColorPicker
+            :model-value="color"
+            :label="t('settings.accentCustom')"
+            @update:model-value="setAccent"
+          >
+            <template #trigger="{ open, toggle }">
+              <button
+                type="button"
+                class="appr__picker"
+                :class="{ 'appr__picker--open': open }"
+                :aria-label="t('settings.accentCustom')"
+                :title="t('settings.accentCustom')"
+                :aria-expanded="open"
+                @click="toggle"
+              >
+                <span class="appr__picker-fill" :style="{ background: color }" />
+              </button>
+            </template>
+          </LColorPicker>
           <div class="appr__hexfield" :class="{ 'appr__hexfield--invalid': !isValidCustom }">
             <span class="appr__hash mono">#</span>
             <input
@@ -233,17 +245,20 @@ const canReset = computed(() => color.value !== defaultAccent)
 .appr__picker {
   width: 44px;
   height: 44px;
-  padding: 0;
+  padding: 4px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-m);
   background: var(--color-surface2);
-  cursor: pointer;
+  transition: border-color var(--dur-fast);
 }
-.appr__picker::-webkit-color-swatch-wrapper {
-  padding: 4px;
+.appr__picker:hover,
+.appr__picker--open {
+  border-color: var(--color-border-hi);
 }
-.appr__picker::-webkit-color-swatch {
-  border: none;
+.appr__picker-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
   border-radius: var(--radius-s);
 }
 .appr__hexfield {

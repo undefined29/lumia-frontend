@@ -310,6 +310,12 @@
       "year": "Jahr"
     }
   },
+  "colorPicker": {
+    "shade": "Sättigung und Helligkeit",
+    "shadeValue": "Sättigung {s} %, Helligkeit {v} %",
+    "hue": "Farbton",
+    "fromScreen": "Farbe vom Bildschirm aufnehmen"
+  },
   "charEdit": {
     "title": "CHARAKTER BEARBEITEN",
     "avatar": "AVATAR",

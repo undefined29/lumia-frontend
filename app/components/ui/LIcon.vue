@@ -16,6 +16,8 @@ const ICONS: Record<string, string> = {
   trash:
     'M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6',
   edit: 'M3 21h4l11-11-4-4L3 17v4zM14 5l4 4',
+  pipette:
+    'M3 21v-3.5L12.5 8l3.5 3.5L6.5 21H3z M11 6.5l6.5 6.5 M14 5.5l1.8-1.8a2.6 2.6 0 0 1 3.7 0l.8.8a2.6 2.6 0 0 1 0 3.7L18.5 10',
   filter: 'M4 6h16M7 12h10M10 18h4',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   picture: 'M3 5h18v14H3zM3 17l5-5 4 4 3-3 6 6',

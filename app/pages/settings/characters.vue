@@ -4,6 +4,7 @@ import type { CharacterView } from '~/types/view'
 import type { TagResponseDto, UpdateTagDto } from '~/types/tag'
 import { useInfiniteList } from '~/composables/useInfiniteList'
 import { useSelection } from '~/composables/useSelection'
+import { useMarqueeSelection, type ViewportRect } from '~/composables/useMarqueeSelection'
 import { thumbUrlFromKey } from '~/utils/format'
 
 definePageMeta({ layout: 'default' })
@@ -158,60 +159,14 @@ onUnmounted(() => {
 })
 
 const hostRef = ref<HTMLElement | null>(null)
-const marquee = ref<{ x: number; y: number; w: number; h: number } | null>(null)
-let dragStart: { x: number; y: number; additive: boolean; baseline: Set<string> } | null = null
-const DRAG_THRESHOLD = 6
-
-function onBodyPointerDown(e: PointerEvent): void {
-  if (e.button !== 0 || !canManageAnime.value) return
-  const target = e.target as HTMLElement
-  if (target.closest('.char-card') || target.closest('button') || target.closest('a')) return
-  const host = hostRef.value
-  if (!host) return
-  dragStart = {
-    x: e.clientX,
-    y: e.clientY,
-    additive: e.metaKey || e.ctrlKey || e.shiftKey,
-    baseline: new Set(selection.selected.value),
-  }
-}
-
-function onBodyPointerMove(e: PointerEvent): void {
-  if (!dragStart) return
-  const dx = e.clientX - dragStart.x
-  const dy = e.clientY - dragStart.y
-  if (!marquee.value && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
-  const host = hostRef.value
-  if (!host) return
-  const hostRect = host.getBoundingClientRect()
-  const left = Math.min(dragStart.x, e.clientX)
-  const top = Math.min(dragStart.y, e.clientY)
-  const right = Math.max(dragStart.x, e.clientX)
-  const bottom = Math.max(dragStart.y, e.clientY)
-  marquee.value = {
-    x: left - hostRect.left,
-    y: top - hostRect.top,
-    w: right - left,
-    h: bottom - top,
-  }
-  const hits: string[] = []
-  host.querySelectorAll<HTMLElement>('.char-card[data-character-id]').forEach((el) => {
-    const r = el.getBoundingClientRect()
-    const intersects = r.left < right && r.right > left && r.top < bottom && r.bottom > top
-    if (intersects) hits.push(el.dataset.characterId!)
-  })
-  const next = new Set(dragStart.additive ? dragStart.baseline : [])
-  for (const id of hits) next.add(id)
-  selection.setSelection([...next])
-}
-
-function endDrag(): void {
-  dragStart = null
-  marquee.value = null
-}
-function onBodyPointerUp(): void {
-  endDrag()
-}
+const listRef = ref<{ hitTest: (rect: ViewportRect) => string[] } | null>(null)
+const { marquee, onPointerDown: onMarqueeStart } = useMarqueeSelection({
+  host: hostRef,
+  hitTest: (rect) => listRef.value?.hitTest(rect) ?? [],
+  selection,
+  ignore: '.char-card, button, a',
+  enabled: () => canManageAnime.value,
+})
 
 const confirmOpen = ref(false)
 const deleting = ref(false)
@@ -245,10 +200,7 @@ async function onConfirmDelete(): Promise<void> {
       ref="hostRef"
       class="chars"
       :class="{ 'chars--selecting': marquee }"
-      @pointerdown="onBodyPointerDown"
-      @pointermove="onBodyPointerMove"
-      @pointerup="onBodyPointerUp"
-      @pointerleave="onBodyPointerUp"
+      @pointerdown="onMarqueeStart"
     >
       <header class="chars__header">
         <div class="chars__heading">
@@ -264,6 +216,7 @@ async function onConfirmDelete(): Promise<void> {
 
       <LAsyncState :status="list.status.value" :error="list.error.value" @retry="list.retry()">
         <CharacterVirtual
+          ref="listRef"
           :characters="list.items.value"
           :loading-more="list.loadingMore.value"
           :has-more="list.hasMore.value"

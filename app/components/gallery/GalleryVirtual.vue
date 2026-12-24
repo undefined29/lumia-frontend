@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import type { ImageView } from '~/types/view'
 import type { GalleryView, GalleryDensity } from '~/components/gallery/GalleryHeader.vue'
 import { useBreakpoint } from '~/composables/useBreakpoint'
+import type { ViewportRect } from '~/composables/useMarqueeSelection'
 
 const props = withDefaults(
   defineProps<{
@@ -113,13 +114,6 @@ watch(
 
 function isRevealing(id: string): boolean {
   return !revealed.value.has(id)
-}
-
-interface ViewportRect {
-  left: number
-  top: number
-  right: number
-  bottom: number
 }
 
 function hitTest(rect: ViewportRect): string[] {

@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import type { CharacterView } from '~/types/view'
 import { useBreakpoint } from '~/composables/useBreakpoint'
+import type { ViewportRect } from '~/composables/useMarqueeSelection'
 
 const props = withDefaults(
   defineProps<{
@@ -70,6 +71,24 @@ const visible = computed(() => {
   }
   return cells
 })
+
+// Over the whole layout, not the DOM: cards that have left the screen are not rendered.
+function hitTest(rect: ViewportRect): string[] {
+  if (!root.value) return []
+  const origin = root.value.getBoundingClientRect()
+  const cols = columnCount.value
+  const cw = colWidth.value
+  return props.characters
+    .filter((_, index) => {
+      const left = origin.left + (index % cols) * (cw + GAP)
+      const top = origin.top + Math.floor(index / cols) * rowStride
+      return (
+        left < rect.right && left + cw > rect.left && top < rect.bottom && top + CARD_H > rect.top
+      )
+    })
+    .map((character) => character.id)
+}
+defineExpose({ hitTest })
 
 function measure(): void {
   if (!root.value) return

@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } fr
 import { useInfiniteList } from '~/composables/useInfiniteList'
 import { useBreakpoint } from '~/composables/useBreakpoint'
 import { useGallerySelection } from '~/composables/useGallerySelection'
+import { useMarqueeSelection, type ViewportRect } from '~/composables/useMarqueeSelection'
 import type { GalleryFilters, SelectedTag } from '~/types/gallery-filters'
 import { emptyFilters } from '~/types/gallery-filters'
 import type { GalleryView, GalleryDensity } from '~/components/gallery/GalleryHeader.vue'
@@ -221,59 +222,13 @@ onUnmounted(() => {
 })
 
 const bodyRef = ref<HTMLElement | null>(null)
-interface GalleryHitTester {
-  hitTest: (rect: { left: number; top: number; right: number; bottom: number }) => string[]
-}
-const galleryRef = ref<GalleryHitTester | null>(null)
-const marquee = ref<{ x: number; y: number; w: number; h: number } | null>(null)
-let dragStart: { x: number; y: number; additive: boolean; baseline: Set<string> } | null = null
-const DRAG_THRESHOLD = 6
-
-function onBodyPointerDown(e: PointerEvent): void {
-  if (e.button !== 0) return
-  const target = e.target as HTMLElement
-  if (target.closest('.gcard') || target.closest('button') || target.closest('a')) return
-  const host = bodyRef.value
-  if (!host) return
-  dragStart = {
-    x: e.clientX,
-    y: e.clientY,
-    additive: e.metaKey || e.ctrlKey || e.shiftKey,
-    baseline: new Set(selection.selected.value),
-  }
-}
-
-function onBodyPointerMove(e: PointerEvent): void {
-  if (!dragStart) return
-  const dx = e.clientX - dragStart.x
-  const dy = e.clientY - dragStart.y
-  if (!marquee.value && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
-  const host = bodyRef.value
-  if (!host) return
-  const hostRect = host.getBoundingClientRect()
-  const left = Math.min(dragStart.x, e.clientX)
-  const top = Math.min(dragStart.y, e.clientY)
-  const right = Math.max(dragStart.x, e.clientX)
-  const bottom = Math.max(dragStart.y, e.clientY)
-  marquee.value = {
-    x: left - hostRect.left + host.scrollLeft,
-    y: top - hostRect.top + host.scrollTop,
-    w: right - left,
-    h: bottom - top,
-  }
-  const hits = galleryRef.value?.hitTest({ left, top, right, bottom }) ?? []
-  const next = new Set(dragStart.additive ? dragStart.baseline : [])
-  for (const id of hits) next.add(id)
-  selection.setSelection([...next])
-}
-
-function endDrag(): void {
-  dragStart = null
-  marquee.value = null
-}
-function onBodyPointerUp(): void {
-  endDrag()
-}
+const galleryRef = ref<{ hitTest: (rect: ViewportRect) => string[] } | null>(null)
+const { marquee, onPointerDown: onMarqueeStart } = useMarqueeSelection({
+  host: bodyRef,
+  hitTest: (rect) => galleryRef.value?.hitTest(rect) ?? [],
+  selection,
+  ignore: '.gcard, button, a',
+})
 
 const SCROLL_TOP_THRESHOLD = 600
 const showToTop = ref(false)
@@ -450,10 +405,7 @@ async function confirmDelete(): Promise<void> {
         class="gallery__body"
         :class="[`gallery__body--${density}`, { 'gallery__body--selecting': marquee }]"
         @scroll.passive="onBodyScroll"
-        @pointerdown="onBodyPointerDown"
-        @pointermove="onBodyPointerMove"
-        @pointerup="onBodyPointerUp"
-        @pointerleave="onBodyPointerUp"
+        @pointerdown="onMarqueeStart"
       >
         <FilterStrip v-model="filters" :count="resultCount" />
 

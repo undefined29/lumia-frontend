@@ -428,7 +428,14 @@
     "type": "ТИП",
     "type_fanart": "фанарт",
     "type_screenshot": "скриншот",
-    "size": "ВЕС"
+    "size": "ВЕС",
+    "copyImage": "Скопировать картинку",
+    "copying": "Копирую картинку…",
+    "imageCopied": "Картинка скопирована",
+    "imageNotCopied": "Не получилось скопировать картинку",
+    "episodeFrames": "КАДРЫ СЕРИИ",
+    "framesBack": "Более ранние кадры",
+    "framesForward": "Более поздние кадры"
   },
   "tagEdit": {
     "title": "Изменить тег",

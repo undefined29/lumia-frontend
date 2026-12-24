@@ -133,5 +133,5 @@ export function useDownload() {
     }
   }
 
-  return { downloading, download }
+  return { downloading, download, read }
 }

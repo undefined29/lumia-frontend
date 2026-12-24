@@ -428,7 +428,14 @@
     "type": "TYP",
     "type_fanart": "Fanart",
     "type_screenshot": "Screenshot",
-    "size": "GRÖSSE"
+    "size": "GRÖSSE",
+    "copyImage": "Bild kopieren",
+    "copying": "Bild wird kopiert…",
+    "imageCopied": "Bild kopiert",
+    "imageNotCopied": "Das Bild konnte nicht kopiert werden",
+    "episodeFrames": "BILDER DER EPISODE",
+    "framesBack": "Frühere Bilder",
+    "framesForward": "Spätere Bilder"
   },
   "tagEdit": {
     "title": "Tag bearbeiten",

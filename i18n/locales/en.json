@@ -428,7 +428,14 @@
     "type": "TYPE",
     "type_fanart": "fan art",
     "type_screenshot": "screenshot",
-    "size": "SIZE"
+    "size": "SIZE",
+    "copyImage": "Copy image",
+    "copying": "Copying the image…",
+    "imageCopied": "Image copied",
+    "imageNotCopied": "Couldn't copy the image",
+    "episodeFrames": "FRAMES OF THE EPISODE",
+    "framesBack": "Earlier frames",
+    "framesForward": "Later frames"
   },
   "tagEdit": {
     "title": "Edit tag",

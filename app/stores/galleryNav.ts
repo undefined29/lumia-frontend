@@ -39,6 +39,8 @@ export const useGalleryNavStore = defineStore('galleryNav', {
       retagged: readonly string[]
     } | null,
     returnTo: null as string | null,
+    /** The gallery's list, while stepping through the frames of an episode instead. */
+    galleryList: null as (PersistedNav & { imageId: string }) | null,
   }),
 
   actions: {
@@ -73,6 +75,7 @@ export const useGalleryNavStore = defineStore('galleryNav', {
     /** Called by the gallery whenever its query or loaded list changes. */
     setFromGallery(query: GalleryQuery, items: ImageResponseDto[], reachedEnd: boolean) {
       this.restored = true
+      this.galleryList = null
       this.query = { ...query }
       this.ids = items.map((img) => img.id)
       this.reachedStart = true
@@ -86,13 +89,37 @@ export const useGalleryNavStore = defineStore('galleryNav', {
      * what has changed since. null when this is another visit or another list.
      */
     comeBack(query: GalleryQuery) {
-      const { left, returnTo } = this
+      const { left, galleryList } = this
+      let { returnTo } = this
       this.returnTo = null
+      if (galleryList && returnTo) {
+        const { imageId, ...list } = galleryList
+        Object.assign(this, list)
+        returnTo = imageId
+      }
+      this.galleryList = null
       if (!left || !returnTo || !this.reachedStart) return null
       if (JSON.stringify(query) !== JSON.stringify(this.query)) return null
       const items = this.ids.flatMap((id) => this.dtos.get(id) ?? [])
       if (!items.length || items.length !== this.ids.length) return null
       return { ...left, items, ended: this.reachedEnd, imageId: returnTo }
+    },
+
+    /** Step through this whole list from now on; the gallery's own waits for the way back. */
+    stepThrough(query: GalleryQuery, ids: string[], fromId: string) {
+      const { reachedStart, reachedEnd } = this
+      this.galleryList ??= {
+        query: this.query,
+        ids: this.ids,
+        reachedStart,
+        reachedEnd,
+        imageId: fromId,
+      }
+      this.query = query
+      this.ids = ids
+      this.reachedStart = true
+      this.reachedEnd = true
+      this.persist()
     },
 
     /** Start a fresh context around one image (opened from a link, not from the gallery). */
@@ -134,6 +161,9 @@ export const useGalleryNavStore = defineStore('galleryNav', {
 
     remove(id: string) {
       this.dtos.delete(id)
+      if (this.galleryList) {
+        this.galleryList.ids = this.galleryList.ids.filter((x) => x !== id)
+      }
       if (!this.ids.includes(id)) return
       this.ids = this.ids.filter((x) => x !== id)
       this.persist()

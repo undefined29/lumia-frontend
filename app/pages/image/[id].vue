@@ -562,6 +562,20 @@ function openOriginal(): void {
   if (view.value?.url) window.open(view.value.url, '_blank', 'noopener')
 }
 
+const { copyImage } = useCopyImage()
+// Ctrl+C copies the image, unless it is meant for a text.
+function onCopyKey(e: KeyboardEvent): void {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.code !== 'KeyC' || e.repeat) return
+  if (isTypingTarget(e.target) || window.getSelection()?.toString()) return
+  if (!view.value || document.querySelector('[role="dialog"]')) return
+  e.preventDefault()
+  void copyImage(view.value)
+}
+onMounted(() => window.addEventListener('keydown', onCopyKey))
+onUnmounted(() => window.removeEventListener('keydown', onCopyKey))
+
+const framesRef = ref<{ remove: (id: string) => void } | null>(null)
+
 const { downloading, download } = useDownload()
 async function downloadImage(): Promise<void> {
   const current = view.value
@@ -595,6 +609,7 @@ async function confirmDelete(): Promise<void> {
     // Move on first: with the current image gone from the list, the list itself would be lost.
     await (target ? router.replace(localePath(`/image/${target}`)) : router.push(localePath('/')))
     galleryNav.remove(deletedId)
+    framesRef.value?.remove(deletedId)
   } finally {
     deleting.value = false
   }
@@ -679,6 +694,9 @@ useSeoMeta({
           >
         </template>
         <template #menu="{ close }">
+          <LMenuItem icon="picture" @select="(close(), copyImage(view!))">{{
+            t('image.copyImage')
+          }}</LMenuItem>
           <LMenuItem icon="link" @select="(close(), copyLink())">{{
             t('image.copyLink')
           }}</LMenuItem>
@@ -850,6 +868,8 @@ useSeoMeta({
               <div class="ip__sub">{{ timecodeLabel }}</div>
             </div>
           </div>
+
+          <EpisodeFrames ref="framesRef" :image="view" />
 
           <div class="ip__author">
             <span class="ip__eyebrow mono">{{ t('image.author') }}</span>

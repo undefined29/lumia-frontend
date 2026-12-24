@@ -435,11 +435,7 @@
     "copyImage": "Copy image",
     "copying": "Copying the image…",
     "imageCopied": "Image copied",
-    "imageNotCopied": "Couldn't copy the image",
-    "episodeFrames": "FRAMES OF THE EPISODE",
-    "framesBack": "Earlier frames",
-    "framesForward": "Later frames",
-    "framesPosition": "Place in the episode"
+    "imageNotCopied": "Couldn't copy the image"
   },
   "tagEdit": {
     "title": "Edit tag",

@@ -574,8 +574,6 @@ function onCopyKey(e: KeyboardEvent): void {
 onMounted(() => window.addEventListener('keydown', onCopyKey))
 onUnmounted(() => window.removeEventListener('keydown', onCopyKey))
 
-const framesRef = ref<{ remove: (id: string) => void } | null>(null)
-
 const { downloading, download } = useDownload()
 async function downloadImage(): Promise<void> {
   const current = view.value
@@ -609,7 +607,6 @@ async function confirmDelete(): Promise<void> {
     // Move on first: with the current image gone from the list, the list itself would be lost.
     await (target ? router.replace(localePath(`/image/${target}`)) : router.push(localePath('/')))
     galleryNav.remove(deletedId)
-    framesRef.value?.remove(deletedId)
   } finally {
     deleting.value = false
   }
@@ -868,8 +865,6 @@ useSeoMeta({
               <div class="ip__sub">{{ timecodeLabel }}</div>
             </div>
           </div>
-
-          <EpisodeFrames ref="framesRef" :image="view" />
 
           <div class="ip__author">
             <span class="ip__eyebrow mono">{{ t('image.author') }}</span>

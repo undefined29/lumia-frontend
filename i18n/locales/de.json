@@ -435,11 +435,7 @@
     "copyImage": "Bild kopieren",
     "copying": "Bild wird kopiert…",
     "imageCopied": "Bild kopiert",
-    "imageNotCopied": "Das Bild konnte nicht kopiert werden",
-    "episodeFrames": "BILDER DER EPISODE",
-    "framesBack": "Frühere Bilder",
-    "framesForward": "Spätere Bilder",
-    "framesPosition": "Stelle in der Episode"
+    "imageNotCopied": "Das Bild konnte nicht kopiert werden"
   },
   "tagEdit": {
     "title": "Tag bearbeiten",

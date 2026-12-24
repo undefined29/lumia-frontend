@@ -240,6 +240,7 @@
     "selectImage": "Bild auswählen",
     "quickFilters": "Schnellfilter",
     "refresh": "Aktualisieren",
+    "refreshFailed": "Die Galerie konnte nicht aktualisiert werden. Angezeigt wird der bisherige Stand.",
     "searchByImage": "Suche per Bild",
     "imageNotFound": "Dieses Bild ist nicht in der Galerie",
     "imageSearchFailed": "Bildsuche fehlgeschlagen",

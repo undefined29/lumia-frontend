@@ -13,6 +13,7 @@ const props = defineProps<{
   density: GalleryDensity
   sortType: ImageSortType
   sortDirection: ImageSortDirection
+  refreshing?: boolean
 }>()
 const emit = defineEmits<{
   'update:view': [GalleryView]
@@ -43,9 +44,10 @@ const refreshSpin = ref(false)
 function onRefresh(): void {
   emit('refresh')
   refreshSpin.value = true
-  window.setTimeout(() => {
-    refreshSpin.value = false
-  }, 600)
+}
+// Whole turns only: stop at the end of the one during which the refresh has finished.
+function onRefreshTurn(): void {
+  if (!props.refreshing) refreshSpin.value = false
 }
 
 interface SortOption {
@@ -151,6 +153,8 @@ function selectSort(option: SortOption, close: () => void): void {
       :class="{ 'ghead__refresh--spin': refreshSpin }"
       :aria-label="t('gallery.refresh')"
       @click="onRefresh"
+      @animationiteration="onRefreshTurn"
+      @animationend="onRefreshTurn"
     />
 
     <LButton
@@ -305,7 +309,7 @@ function selectSort(option: SortOption, close: () => void): void {
 }
 
 .ghead__refresh--spin :deep(svg) {
-  animation: ghead-refresh-spin 0.6s var(--ease-out);
+  animation: ghead-refresh-spin 0.6s var(--ease-out) infinite;
 }
 @keyframes ghead-refresh-spin {
   to {

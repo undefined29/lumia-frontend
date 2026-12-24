@@ -65,8 +65,13 @@ const colWidth = computed(() => {
 const layout = computed(() => {
   const cols = columnCount.value
   const cw = colWidth.value
+  const geometry = `${props.view} ${cols} ${cw}`
   if (cw <= 0)
-    return { items: [] as Array<{ image: ImageView; x: number; y: number; h: number }>, height: 0 }
+    return {
+      items: [] as Array<{ image: ImageView; x: number; y: number; h: number }>,
+      height: 0,
+      geometry,
+    }
   const heights = new Array(cols).fill(0)
   const items = props.images.map((image) => {
     let shortest = 0
@@ -78,7 +83,7 @@ const layout = computed(() => {
     heights[shortest] = y + h + GAP
     return { image, x, y, h }
   })
-  return { items, height: Math.max(0, ...heights) - GAP }
+  return { items, height: Math.max(0, ...heights) - GAP, geometry }
 })
 
 const visible = computed(() => {
@@ -86,6 +91,27 @@ const visible = computed(() => {
   const bottom = scrollTop.value - offsetTop.value + viewportH.value + OVERSCAN
   return layout.value.items.filter((it) => it.y + it.h >= top && it.y <= bottom)
 })
+
+// When cards appear or disappear above the screen (a refresh, a deletion), keep the first
+// visible card where it is. Not at the very top: there new cards should come into view.
+watch(
+  layout,
+  (next, prev) => {
+    const sc = props.scrollEl
+    if (!sc || !root.value || next.geometry !== prev.geometry) return
+    const top = sc.scrollTop - root.value.offsetTop
+    if (top <= 0) return
+    const positions = new Map(next.items.map((it) => [it.image.id, it.y]))
+    const anchor = prev.items.find((it) => it.y >= top && positions.has(it.image.id))
+    if (!anchor) return
+    const moved = positions.get(anchor.image.id)! - anchor.y
+    if (!moved) return
+    sc.scrollTop += moved
+    // Right away, not on the scroll event: the cards for the new place belong to this frame.
+    scrollTop.value = sc.scrollTop
+  },
+  { flush: 'post' },
+)
 
 const REVEAL_STAGGER_MS = 35
 const REVEAL_MAX_STEPS = 14

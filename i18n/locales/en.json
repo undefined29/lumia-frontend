@@ -240,6 +240,7 @@
     "selectImage": "Select image",
     "quickFilters": "Quick filters",
     "refresh": "Refresh",
+    "refreshFailed": "Couldn't refresh the gallery. Showing what was loaded before.",
     "searchByImage": "Search by image",
     "imageNotFound": "This exact image isn't in the gallery",
     "imageSearchFailed": "Image search failed",

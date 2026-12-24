@@ -18,6 +18,7 @@ import type { ImageView, TagView } from '~/types/view'
 
 const GalleryVirtual = defineAsyncComponent(() => import('~/components/gallery/GalleryVirtual.vue'))
 const PAGE_SIZE = 60
+const API_MAX_PAGE_SIZE = 100
 
 const BatchTagsModal = defineAsyncComponent(() => import('~/components/gallery/BatchTagsModal.vue'))
 const AssignEpisodeModal = defineAsyncComponent(
@@ -142,6 +143,7 @@ const query = computed<GalleryQuery>(() => {
 
 const list = useInfiniteList<ImageResponseDto>({
   limit: PAGE_SIZE,
+  refreshLimit: API_MAX_PAGE_SIZE,
   getId: (img) => img.id,
   fetchPage: async ({ lastSeenId, limit }) => {
     const res = await api.gallery({
@@ -169,15 +171,21 @@ async function refreshTotalImages(): Promise<void> {
   } catch {}
 }
 
-const { completedTick } = useUpload()
-watch(completedTick, () => {
-  void list.refresh()
-  void refreshTotalImages()
-})
 onMounted(() => void refreshTotalImages())
 
+const toasts = useToasts()
+// In place: the scroll position and the selection stay.
+async function refreshList(): Promise<void> {
+  uploadsFinished.value = false
+  try {
+    await list.refresh()
+  } catch {
+    toasts.push(t('gallery.refreshFailed'), { tone: 'error' })
+  }
+}
+
 function onRefresh(): void {
-  void list.refresh()
+  void refreshList()
   void refreshTotalImages()
 }
 
@@ -231,13 +239,57 @@ const { marquee, onPointerDown: onMarqueeStart } = useMarqueeSelection({
 })
 
 const SCROLL_TOP_THRESHOLD = 600
+const AT_TOP_PX = 60
 const showToTop = ref(false)
+const atTop = ref(true)
 const reducedMotion = useReducedMotion()
 
 function onBodyScroll(): void {
   const el = bodyRef.value
-  if (el) showToTop.value = el.scrollTop > SCROLL_TOP_THRESHOLD
+  if (!el) return
+  showToTop.value = el.scrollTop > SCROLL_TOP_THRESHOLD
+  atTop.value = el.scrollTop <= AT_TOP_PX
 }
+
+// Finished uploads join the list by themselves. New images push everything else down, so
+// that waits until the top is on screen and nothing is being selected.
+const UPLOADS_DELAY_MS = 1000
+const { completedTick } = useUpload()
+const uploadsFinished = ref(false)
+let uploadsTimer: ReturnType<typeof setTimeout> | undefined
+let totalTimer: ReturnType<typeof setTimeout> | undefined
+
+const canShowUploads = computed(
+  () =>
+    uploadsFinished.value &&
+    atTop.value &&
+    selection.isEmpty.value &&
+    !marquee.value &&
+    !list.refreshing.value &&
+    list.status.value !== 'loading',
+)
+watch(canShowUploads, (can) => {
+  clearTimeout(uploadsTimer)
+  if (can) uploadsTimer = setTimeout(showUploads, UPLOADS_DELAY_MS)
+})
+function showUploads(): void {
+  uploadsFinished.value = false
+  // The newest are on the first page; any other order may put them anywhere.
+  const newestFirst = sortType.value === 'createdAt' && sortDirection.value === 'desc'
+  list.refresh(newestFirst ? 1 : undefined).catch(() => {})
+}
+// A batch of uploads finishes one by one: count them together.
+watch(completedTick, () => {
+  uploadsFinished.value = true
+  totalTimer ??= setTimeout(() => {
+    totalTimer = undefined
+    void refreshTotalImages()
+  }, UPLOADS_DELAY_MS)
+})
+onUnmounted(() => {
+  clearTimeout(uploadsTimer)
+  clearTimeout(totalTimer)
+})
 
 function scrollToTop(): void {
   bodyRef.value?.scrollTo({ top: 0, behavior: reducedMotion.value ? 'auto' : 'smooth' })
@@ -269,7 +321,7 @@ async function onBatchTags(payload: { add: PatchTagAdd[]; remove: string[] }): P
   batchSaving.value = true
   try {
     await Promise.allSettled(selectedIdList.value.map((id) => api.patchImageTags(id, payload)))
-    await list.refresh()
+    await refreshList()
     batchTagsOpen.value = false
     selection.clear()
   } finally {
@@ -285,7 +337,7 @@ async function onAssignEpisode(payload: { episodeId: string }): Promise<void> {
         api.updateImage(id, { episodeId: payload.episodeId, sourceType: 'screenshot' }),
       ),
     )
-    await list.refresh()
+    await refreshList()
     assignEpisodeOpen.value = false
     selection.clear()
   } finally {
@@ -396,6 +448,7 @@ async function confirmDelete(): Promise<void> {
         v-model:sort-type="sortType"
         v-model:sort-direction="sortDirection"
         :count="headerCount"
+        :refreshing="list.refreshing.value"
         @toggle-sidebar="drawerOpen = !drawerOpen"
         @refresh="onRefresh"
       />

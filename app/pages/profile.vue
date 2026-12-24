@@ -46,7 +46,8 @@ const loggingOut = ref(false)
 async function onLogout(): Promise<void> {
   if (loggingOut.value) return
   loggingOut.value = true
-  logout()
+  // Wait for it: while the token is still there, /login redirects back to the gallery.
+  await logout()
   await navigateTo(localePath('/login'))
 }
 </script>

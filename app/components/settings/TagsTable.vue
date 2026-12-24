@@ -24,13 +24,13 @@ const { t, locale } = useI18n()
 </script>
 
 <template>
-  <SettingsTable
+  <LTable
     :items="tags"
     :item-key="(tag) => tag.id"
     :row-height="48"
     columns="minmax(0, 1.8fr) minmax(0, 1fr) 100px 32px"
     columns-narrow="minmax(0, 1fr) 64px 32px"
-    :editable="editable"
+    :interactive="editable"
     :selected-ids="selectedIds"
     :has-more="hasMore"
     :loading-more="loadingMore"
@@ -66,7 +66,7 @@ const { t, locale } = useI18n()
     </template>
 
     <template #empty>{{ t('settings.noTagsMatch') }}</template>
-  </SettingsTable>
+  </LTable>
 </template>
 
 <style scoped>

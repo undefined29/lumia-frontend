@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 
-const props = withDefaults(defineProps<{ disabled?: boolean; align?: 'left' | 'right' }>(), {
-  disabled: false,
-  align: 'left',
-})
+const props = withDefaults(
+  defineProps<{
+    disabled?: boolean
+    align?: 'left' | 'right'
+    /** Holds controls instead of a list of choices, and may be as high as the window. */
+    panel?: boolean
+  }>(),
+  { disabled: false, align: 'left', panel: false },
+)
 const emit = defineEmits<{ open: []; close: [] }>()
 
 const MENU_GAP = 4
@@ -43,9 +48,10 @@ function updatePosition(): void {
 
   const spaceBelow = vh - r.bottom - MENU_GAP - VIEWPORT_MARGIN
   const spaceAbove = r.top - MENU_GAP - VIEWPORT_MARGIN
-  const desired = menu.value ? Math.min(menu.value.scrollHeight, MENU_MAX_H) : MENU_MAX_H
+  const limit = props.panel ? vh : MENU_MAX_H
+  const desired = menu.value ? Math.min(menu.value.scrollHeight, limit) : MENU_MAX_H
   const flipUp = spaceBelow < desired && spaceAbove > spaceBelow
-  const maxH = Math.max(MIN_MENU_H, Math.min(MENU_MAX_H, flipUp ? spaceAbove : spaceBelow))
+  const maxH = Math.max(MIN_MENU_H, Math.min(limit, flipUp ? spaceAbove : spaceBelow))
 
   const style: Record<string, string> = {
     minWidth: `${r.width}px`,
@@ -95,7 +101,13 @@ defineExpose({ close })
     <slot name="trigger" :open="open" :toggle="toggle" />
     <Teleport to="body">
       <Transition name="fade">
-        <div v-if="open" ref="menu" class="dropdown__menu" :style="menuStyle" role="listbox">
+        <div
+          v-if="open"
+          ref="menu"
+          class="dropdown__menu"
+          :style="menuStyle"
+          :role="panel ? 'group' : 'listbox'"
+        >
           <slot name="menu" :close="close" />
         </div>
       </Transition>

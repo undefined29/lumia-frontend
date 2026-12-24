@@ -247,14 +247,69 @@
     "imageSearchFailed": "Image search failed",
     "imageSearchNotImage": "Please choose an image file",
     "sortLabel": "Sort",
-    "sort_newest": "Newest first",
-    "sort_oldest": "Oldest first",
-    "sort_timecodeDesc": "Timecode ↓",
-    "sort_timecodeAsc": "Timecode ↑",
     "withoutEpisodeLink": "Without episode link",
     "onlyFavorites": "Only favorites",
     "scrollTop": "Scroll to top",
-    "favorite": "Favorite"
+    "favorite": "Favorite",
+    "viewTable": "Table",
+    "sort": {
+      "createdAt": {
+        "label": "Upload date",
+        "desc": "Newest first",
+        "asc": "Oldest first"
+      },
+      "timestampSeconds": {
+        "label": "Timecode",
+        "asc": "From the start",
+        "desc": "From the end"
+      },
+      "fileSize": {
+        "label": "File size",
+        "desc": "Largest files first",
+        "asc": "Smallest files first"
+      },
+      "resolution": {
+        "label": "Resolution",
+        "desc": "Highest first",
+        "asc": "Lowest first"
+      },
+      "random": {
+        "label": "Random",
+        "again": "Shuffle again"
+      }
+    }
+  },
+  "galleryLook": {
+    "perRow": "Images per row",
+    "gap": "Spacing",
+    "shape": "Tile shape",
+    "shapes": {
+      "square": "Square",
+      "portrait": "3:4",
+      "landscape": "4:3",
+      "wide": "16:9"
+    },
+    "labels": "Labels on images",
+    "labelModes": {
+      "hover": "On hover",
+      "always": "Always",
+      "never": "Never"
+    },
+    "rowHeight": "Row height",
+    "columns": "Columns",
+    "column": {
+      "series": "Anime",
+      "tags": "Tags",
+      "date": "Uploaded",
+      "timecode": "Timecode",
+      "dimensions": "Dimensions",
+      "fileSize": "Size",
+      "format": "Format",
+      "type": "Type"
+    },
+    "image": "IMAGE",
+    "noCharacters": "no characters",
+    "reset": "Reset"
   },
   "image": {
     "breadcrumb": "Breadcrumb",

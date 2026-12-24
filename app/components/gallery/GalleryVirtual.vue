@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import type { ImageView } from '~/types/view'
-import type { GalleryView, GalleryDensity } from '~/components/gallery/GalleryHeader.vue'
+import { TILE_SHAPES, type GalleryLayout } from '~/stores/galleryLayout'
+import { columnCount as countColumns, columnWidth } from '~/utils/galleryGrid'
 import { useBreakpoint } from '~/composables/useBreakpoint'
 import type { ViewportRect } from '~/composables/useMarqueeSelection'
 
 const props = withDefaults(
   defineProps<{
     images: ImageView[]
-    view: GalleryView
-    density?: GalleryDensity
+    look: GalleryLayout
     selectable?: boolean
     selectedIds?: Set<string>
     scrollEl?: HTMLElement | null
@@ -18,7 +18,6 @@ const props = withDefaults(
     contextEnabled?: boolean
   }>(),
   {
-    density: 'comfortable',
     selectable: false,
     selectedIds: () => new Set(),
     scrollEl: null,
@@ -33,13 +32,14 @@ const emit = defineEmits<{
   contextmenu: [id: string, position: { x: number; y: number }]
   loadMore: []
   favorite: [id: string, next: boolean]
+  /** Width that the columns share. */
+  resize: [width: number]
 }>()
 
-const GAP = 12
 const OVERSCAN = 600
 const COL_EPSILON = 1
 
-const { isMobile, isTablet } = useBreakpoint()
+const { width: screenWidth } = useBreakpoint()
 
 const root = ref<HTMLElement | null>(null)
 const width = ref(0)
@@ -47,25 +47,16 @@ const scrollTop = ref(0)
 const viewportH = ref(0)
 const offsetTop = ref(0)
 
-const columnCount = computed(() => {
-  if (isMobile.value) return 1
-  if (isTablet.value) return 2
-  if (props.view === 'uniform') {
-    const min = props.density === 'compact' ? 180 : 260
-    return Math.max(1, Math.floor((width.value + GAP) / (min + GAP)))
-  }
-  return props.density === 'compact' ? 5 : 3
-})
-
-const colWidth = computed(() => {
-  const cols = columnCount.value
-  return cols > 0 ? (width.value - GAP * (cols - 1)) / cols : width.value
-})
+const columnCount = computed(() => countColumns(width.value, screenWidth.value, props.look))
+const colWidth = computed(() => columnWidth(width.value, columnCount.value, props.look.gap))
+// Fewer tags where they would cover a small picture.
+const tagLimit = computed(() => Math.min(Math.max(Math.floor(colWidth.value / 90), 1), 4))
 
 const layout = computed(() => {
   const cols = columnCount.value
   const cw = colWidth.value
-  const geometry = `${props.view} ${cols} ${cw}`
+  const { view, shape, gap } = props.look
+  const geometry = `${view} ${shape} ${gap} ${cols} ${cw}`
   if (cw <= 0)
     return {
       items: [] as Array<{ image: ImageView; x: number; y: number; h: number }>,
@@ -76,14 +67,15 @@ const layout = computed(() => {
   const items = props.images.map((image) => {
     let shortest = 0
     for (let i = 1; i < cols; i++) if (heights[i] < heights[shortest] - COL_EPSILON) shortest = i
-    const ratio = props.view === 'uniform' ? 1 : image.aspectRatio > 0 ? image.aspectRatio : 1
+    const ratio =
+      view === 'uniform' ? TILE_SHAPES[shape] : image.aspectRatio > 0 ? image.aspectRatio : 1
     const h = cw / ratio
-    const x = shortest * (cw + GAP)
+    const x = shortest * (cw + gap)
     const y = heights[shortest]
-    heights[shortest] = y + h + GAP
+    heights[shortest] = y + h + gap
     return { image, x, y, h }
   })
-  return { items, height: Math.max(0, ...heights) - GAP, geometry }
+  return { items, height: Math.max(0, ...heights) - gap, geometry }
 })
 
 const visible = computed(() => {
@@ -160,7 +152,23 @@ function hitTest(rect: ViewportRect): string[] {
   return hits
 }
 
-defineExpose({ hitTest })
+/** Bring an image into view, in the middle, unless it is. */
+async function reveal(id: string): Promise<void> {
+  measure()
+  await nextTick()
+  const sc = props.scrollEl
+  const it = layout.value.items.find((item) => item.image.id === id)
+  if (!sc || !it || !root.value) return
+  const y = root.value.offsetTop + it.y
+  if (y + it.h <= sc.scrollTop || y >= sc.scrollTop + sc.clientHeight) {
+    sc.scrollTop = y - (sc.clientHeight - it.h) / 2
+  }
+  scrollTop.value = sc.scrollTop
+  // One comes back to them: no entrance animation.
+  revealed.value = new Set(props.images.map((image) => image.id))
+}
+
+defineExpose({ hitTest, reveal })
 function revealDelay(id: string): string {
   return `${revealDelays.value.get(id) ?? 0}ms`
 }
@@ -202,7 +210,8 @@ watch(
   },
 )
 
-watch([() => props.view, () => props.density, () => props.images.length], () => nextTick(measure))
+watch([() => props.look, () => props.images.length], () => nextTick(measure))
+watch(width, (value) => emit('resize', value))
 
 onMounted(() => {
   measure()
@@ -232,7 +241,9 @@ onUnmounted(() => {
     >
       <GalleryCard
         :image="it.image"
-        :uniform="view === 'uniform'"
+        :uniform="look.view === 'uniform'"
+        :labels="look.labels"
+        :tag-limit="tagLimit"
         :selectable="selectable"
         :context-enabled="contextEnabled"
         :selected="selectedIds.has(it.image.id)"

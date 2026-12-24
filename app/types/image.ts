@@ -82,7 +82,7 @@ export interface GalleryCharacterFacetsResponseDto {
   characters: { characterId: string; imagesCount: number }[]
 }
 
-export type ImageSortType = 'createdAt' | 'timestampSeconds'
+export type ImageSortType = 'createdAt' | 'timestampSeconds' | 'fileSize' | 'resolution' | 'random'
 export type ImageSortDirection = 'asc' | 'desc'
 
 export interface GalleryQuery {
@@ -97,6 +97,8 @@ export interface GalleryQuery {
   sourceType?: SourceType
   sortType?: ImageSortType
   sortDirection?: ImageSortDirection
+  /** Which shuffle, for the random order. */
+  sortSeed?: number
   lastSeenId?: string
   limit?: number
 }

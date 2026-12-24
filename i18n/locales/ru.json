@@ -247,14 +247,69 @@
     "imageSearchFailed": "Не удалось выполнить поиск",
     "imageSearchNotImage": "Выберите файл изображения",
     "sortLabel": "Сортировка",
-    "sort_newest": "Сначала новые",
-    "sort_oldest": "Сначала старые",
-    "sort_timecodeDesc": "Таймкод ↓",
-    "sort_timecodeAsc": "Таймкод ↑",
     "withoutEpisodeLink": "Без привязки к эпизоду",
     "onlyFavorites": "Только избранное",
     "scrollTop": "Наверх",
-    "favorite": "В избранное"
+    "favorite": "В избранное",
+    "viewTable": "Таблица",
+    "sort": {
+      "createdAt": {
+        "label": "Дата загрузки",
+        "desc": "Сначала новые",
+        "asc": "Сначала старые"
+      },
+      "timestampSeconds": {
+        "label": "Таймкод",
+        "asc": "С начала серии",
+        "desc": "С конца серии"
+      },
+      "fileSize": {
+        "label": "Вес файла",
+        "desc": "Сначала тяжёлые",
+        "asc": "Сначала лёгкие"
+      },
+      "resolution": {
+        "label": "Разрешение",
+        "desc": "Сначала крупные",
+        "asc": "Сначала мелкие"
+      },
+      "random": {
+        "label": "Случайно",
+        "again": "Перемешать заново"
+      }
+    }
+  },
+  "galleryLook": {
+    "perRow": "Картинок в ряд",
+    "gap": "Отступы",
+    "shape": "Форма плиток",
+    "shapes": {
+      "square": "Квадрат",
+      "portrait": "3:4",
+      "landscape": "4:3",
+      "wide": "16:9"
+    },
+    "labels": "Подписи на картинках",
+    "labelModes": {
+      "hover": "При наведении",
+      "always": "Всегда",
+      "never": "Никогда"
+    },
+    "rowHeight": "Высота строк",
+    "columns": "Колонки",
+    "column": {
+      "series": "Аниме",
+      "tags": "Теги",
+      "date": "Загружено",
+      "timecode": "Таймкод",
+      "dimensions": "Размер",
+      "fileSize": "Вес",
+      "format": "Формат",
+      "type": "Тип"
+    },
+    "image": "КАРТИНКА",
+    "noCharacters": "без персонажей",
+    "reset": "Вернуть как было"
   },
   "image": {
     "breadcrumb": "Хлебные крошки",

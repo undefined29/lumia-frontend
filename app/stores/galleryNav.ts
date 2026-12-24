@@ -31,6 +31,9 @@ export const useGalleryNavStore = defineStore('galleryNav', {
     // markRaw: thousands of DTOs need no deep reactivity.
     dtos: markRaw(new Map<string, ImageResponseDto>()),
     restored: false,
+    /** For coming back to the gallery: how it was left, and the image last looked at. */
+    left: null as { total: number; scrollTop: number; uploads: number } | null,
+    returnTo: null as string | null,
   }),
 
   actions: {
@@ -71,6 +74,20 @@ export const useGalleryNavStore = defineStore('galleryNav', {
       this.reachedEnd = reachedEnd
       for (const img of items) this.dtos.set(img.id, img)
       this.persist()
+    },
+
+    /**
+     * What the gallery shows when one comes back to it from an image: the list as it was, with
+     * what has changed since. null when this is another visit or another list.
+     */
+    comeBack(query: GalleryQuery) {
+      const { left, returnTo } = this
+      this.returnTo = null
+      if (!left || !returnTo || !this.reachedStart) return null
+      if (JSON.stringify(query) !== JSON.stringify(this.query)) return null
+      const items = this.ids.flatMap((id) => this.dtos.get(id) ?? [])
+      if (!items.length || items.length !== this.ids.length) return null
+      return { ...left, items, ended: this.reachedEnd, imageId: returnTo }
     },
 
     /** Start a fresh context around one image (opened from a link, not from the gallery). */

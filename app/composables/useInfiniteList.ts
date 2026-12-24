@@ -13,6 +13,8 @@ export interface UseInfiniteListOptions<TItem> {
   /** Page size for refresh(). The largest the API allows keeps the number of requests down. */
   refreshLimit?: number
   immediate?: boolean
+  /** Start with this instead of loading the first page. */
+  initial?: { items: TItem[]; total: number; ended: boolean } | null
   watch?: Array<Ref<unknown> | (() => unknown)>
 }
 
@@ -169,7 +171,12 @@ export function useInfiniteList<TItem>(
   if (options.watch?.length) {
     watch(options.watch, () => void reload())
   }
-  if (immediate) void reload()
+  if (options.initial?.items.length) {
+    items.value = options.initial.items
+    total.value = options.initial.total
+    reachedEnd.value = options.initial.ended
+    status.value = 'success'
+  } else if (immediate) void reload()
 
   return {
     items,

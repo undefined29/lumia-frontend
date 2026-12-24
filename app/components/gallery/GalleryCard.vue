@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { ImageView } from '~/types/view'
 import type { TagCategory } from '~/types/tag'
+import type { LabelMode } from '~/stores/galleryLayout'
 import { episodeLabel } from '~/utils/format'
 import { useReducedMotion } from '~/composables/useReducedMotion'
 import { useHearts } from '~/composables/useHearts'
@@ -13,8 +14,18 @@ const props = withDefaults(
     selectable?: boolean
     selected?: boolean
     contextEnabled?: boolean
+    /** When the anime, episode and tags are shown on the picture. */
+    labels?: LabelMode
+    tagLimit?: number
   }>(),
-  { uniform: false, selectable: false, selected: false, contextEnabled: false },
+  {
+    uniform: false,
+    selectable: false,
+    selected: false,
+    contextEnabled: false,
+    labels: 'hover',
+    tagLimit: 4,
+  },
 )
 
 const emit = defineEmits<{
@@ -27,8 +38,6 @@ const { t } = useI18n()
 const localePath = useLocalePath()
 const reduced = useReducedMotion()
 const { burst } = useHearts()
-
-const maxTags = computed(() => (props.uniform ? 3 : 4))
 
 const HOVER_CATEGORY_ORDER: readonly TagCategory[] = [
   'copyright',
@@ -46,14 +55,14 @@ function categoryRank(category: TagCategory): number {
 const orderedTags = computed(() =>
   [...props.image.tags].sort((a, b) => categoryRank(a.category) - categoryRank(b.category)),
 )
-const visibleTags = computed(() => orderedTags.value.slice(0, maxTags.value))
-const overflowCount = computed(() => Math.max(0, orderedTags.value.length - maxTags.value))
+const visibleTags = computed(() => orderedTags.value.slice(0, props.tagLimit))
+const overflowCount = computed(() => Math.max(0, orderedTags.value.length - props.tagLimit))
 
 const aspectRatio = computed(() => (props.uniform ? 16 / 9 : props.image.aspectRatio))
 
 const metaLabel = computed(() => {
   const img = props.image
-  if (!img.seriesTitle) return t('gallery.untagged')
+  if (!img.seriesTitle) return img.tags.length ? '' : t('gallery.untagged')
   const parts = [img.seriesTitle.toUpperCase()]
   if (img.seasonNumber != null && img.episodeNumber != null) {
     parts.push(`S${img.seasonNumber} ${episodeLabel(img.episodeNumber)}`)
@@ -195,6 +204,7 @@ function onTouchCancel(): void {
       'gcard--selectable': selectable,
       'gcard--selected': selected,
       'gcard--fav-burst': favBursting,
+      'gcard--labelled': labels === 'always',
     }"
     :style="{ aspectRatio: String(aspectRatio) }"
     :data-image-id="image.id"
@@ -208,7 +218,7 @@ function onTouchCancel(): void {
     <LImage
       :src="image.thumbUrl || null"
       :hue="image.hue"
-      :alt="metaLabel"
+      :alt="metaLabel || orderedTags.map((tag) => tag.name).join(', ')"
       :aspect-ratio="aspectRatio"
       variant="card"
       :cover="true"
@@ -238,9 +248,9 @@ function onTouchCancel(): void {
       <LIcon name="star" :size="15" :stroke="image.favorite ? 0 : 2" />
     </button>
 
-    <span class="gcard__meta mono">{{ metaLabel }}</span>
+    <span v-if="metaLabel && labels !== 'never'" class="gcard__meta mono">{{ metaLabel }}</span>
 
-    <div class="gcard__tags">
+    <div v-if="labels !== 'never'" class="gcard__tags">
       <LTagChip
         v-for="tag in visibleTags"
         :key="tag.name"
@@ -426,6 +436,8 @@ function onTouchCancel(): void {
   transition: opacity var(--dur-slow) var(--ease-out);
   pointer-events: none;
 }
+.gcard--labelled .gcard__meta,
+.gcard--labelled .gcard__tags,
 .gcard:hover .gcard__meta,
 .gcard:hover .gcard__tags,
 .gcard:focus-visible .gcard__meta,

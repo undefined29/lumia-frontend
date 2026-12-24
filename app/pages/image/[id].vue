@@ -580,14 +580,19 @@ async function confirmDelete(): Promise<void> {
     // Continue browsing where the user was instead of dropping them back in the gallery.
     const target = nextId.value ?? prevId.value
     await api.deleteImage(deletedId)
-    galleryNav.remove(deletedId)
     deleteOpen.value = false
-    if (target) void router.replace(localePath(`/image/${target}`))
-    else void router.push(localePath('/'))
+    // Move on first: with the current image gone from the list, the list itself would be lost.
+    await (target ? router.replace(localePath(`/image/${target}`)) : router.push(localePath('/')))
+    galleryNav.remove(deletedId)
   } finally {
     deleting.value = false
   }
 }
+
+// Only straight back to the gallery: after anything else it starts from the top.
+onBeforeRouteLeave((to) => {
+  galleryNav.returnTo = to.path.replace(/\/$/, '') === localePath('/') ? id.value : null
+})
 
 function goBack(): void {
   const hasInAppHistory = router.options.history.state.back != null

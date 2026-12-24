@@ -3,7 +3,7 @@ defineProps<{
   usersCount?: number | string | null
   tagsCount?: number | string | null
   charactersCount?: number | string | null
-  /** End the page at the bottom of the window: its <SettingsTable> takes what is left. */
+  /** End the page at the bottom of the window: its <LTable> takes what is left. */
   fill?: boolean
 }>()
 </script>
@@ -66,11 +66,9 @@ defineProps<{
     flex: 1;
   }
   .shell--fill .stable {
+    --stable-top: 0;
     min-height: 0;
     overflow-y: auto;
-  }
-  .shell--fill .stable__head {
-    top: 0;
   }
 }
 </style>

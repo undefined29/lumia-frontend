@@ -24,13 +24,13 @@ const { t, locale } = useI18n()
 </script>
 
 <template>
-  <SettingsTable
+  <LTable
     :items="characters"
     :item-key="(character) => character.id"
     :row-height="54"
     columns="minmax(0, 1.3fr) minmax(0, 1fr) 100px 32px"
     columns-narrow="minmax(0, 1fr) 52px 32px"
-    :editable="editable"
+    :interactive="editable"
     :selected-ids="selectedIds"
     :has-more="hasMore"
     :loading-more="loadingMore"
@@ -82,7 +82,7 @@ const { t, locale } = useI18n()
     </template>
 
     <template #empty>{{ t('settings.noCharactersMatch') }}</template>
-  </SettingsTable>
+  </LTable>
 </template>
 
 <style scoped>

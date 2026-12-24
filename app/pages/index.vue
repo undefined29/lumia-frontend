@@ -6,7 +6,6 @@ import { useGallerySelection } from '~/composables/useGallerySelection'
 import { useMarqueeSelection, type ViewportRect } from '~/composables/useMarqueeSelection'
 import type { GalleryFilters, SelectedTag } from '~/types/gallery-filters'
 import { emptyFilters } from '~/types/gallery-filters'
-import type { GalleryView, GalleryDensity } from '~/components/gallery/GalleryHeader.vue'
 import type {
   GalleryQuery,
   ImageResponseDto,
@@ -15,8 +14,10 @@ import type {
   ImageSortDirection,
 } from '~/types/image'
 import type { ImageView, TagView } from '~/types/view'
+import { ALL_SORTS, BASIC_SORTS, IMAGE_SORTS } from '~/utils/imageSorts'
 
 const GalleryVirtual = defineAsyncComponent(() => import('~/components/gallery/GalleryVirtual.vue'))
+const GalleryTable = defineAsyncComponent(() => import('~/components/gallery/GalleryTable.vue'))
 const PAGE_SIZE = 60
 const API_MAX_PAGE_SIZE = 100
 
@@ -71,16 +72,33 @@ function filtersFromQuery(): GalleryFilters {
 }
 
 const filters = ref<GalleryFilters>(filtersFromQuery())
-const view = ref<GalleryView>('masonry')
-const density = ref<GalleryDensity>('comfortable')
+const { layout, change: changeLayout, reset: resetLayout } = useGalleryLayout()
+const gridWidth = ref(0)
+
+const { moreSorts } = useBackendFeatures()
+const sorts = computed(() => (moreSorts.value ? ALL_SORTS : BASIC_SORTS))
 function parseSortType(value: unknown): ImageSortType {
-  return value === 'timestampSeconds' ? 'timestampSeconds' : 'createdAt'
+  return sorts.value.find((type) => type === value) ?? 'createdAt'
 }
 function parseSortDirection(value: unknown): ImageSortDirection {
   return value === 'asc' ? 'asc' : 'desc'
 }
 const sortType = ref<ImageSortType>(parseSortType(route.query.sortType))
 const sortDirection = ref<ImageSortDirection>(parseSortDirection(route.query.sortDirection))
+const sortSeed = ref(Number(route.query.sortSeed) || newSeed())
+function newSeed(): number {
+  return Math.floor(Math.random() * 1_000_000) + 1
+}
+function setSort(type: ImageSortType, direction: ImageSortDirection): void {
+  sortType.value = type
+  sortDirection.value = direction
+  if (type === 'random') sortSeed.value = newSeed()
+}
+// From the titles of the table: the same one again turns the order around.
+function sortBy(type: ImageSortType): void {
+  if (type === sortType.value) setSort(type, sortDirection.value === 'asc' ? 'desc' : 'asc')
+  else setSort(type, IMAGE_SORTS[type].first)
+}
 const drawerOpen = ref(false)
 
 const router = useRouter()
@@ -108,10 +126,11 @@ function buildUrlQuery(): Record<string, string | string[]> {
   const q = filtersToQuery(filters.value)
   if (sortType.value !== 'createdAt') q.sortType = sortType.value
   if (sortDirection.value !== 'desc') q.sortDirection = sortDirection.value
+  if (sortType.value === 'random') q.sortSeed = String(sortSeed.value)
   return q
 }
 watch(
-  [filters, sortType, sortDirection],
+  [filters, sortType, sortDirection, sortSeed],
   () => {
     void router.replace({ query: buildUrlQuery() }).catch(() => {})
   },
@@ -138,8 +157,13 @@ const query = computed<GalleryQuery>(() => {
   if (f.onlyFavorites) q.onlyFavorites = true
   q.sortType = sortType.value
   q.sortDirection = sortDirection.value
+  if (sortType.value === 'random') q.sortSeed = sortSeed.value
   return q
 })
+
+// Back from an image the gallery is as it was left, at the image last looked at.
+const galleryNav = useGalleryNavStore()
+let comingBack = galleryNav.comeBack(query.value)
 
 const list = useInfiniteList<ImageResponseDto>({
   limit: PAGE_SIZE,
@@ -153,11 +177,11 @@ const list = useInfiniteList<ImageResponseDto>({
     })
     return { items: res.images, total: res.afterFilter }
   },
+  initial: comingBack,
   watch: [query],
 })
 
 // Let the image page step through exactly this list (same filters and order).
-const galleryNav = useGalleryNavStore()
 watch([list.items, list.status], () => {
   if (list.status.value !== 'success') return
   galleryNav.setFromGallery(query.value, list.items.value, !list.hasMore.value)
@@ -205,8 +229,9 @@ function onSelect(id: string, mods: { shift: boolean; meta: boolean }): void {
   else selection.toggle(id)
 }
 
-function onSelectAll(): void {
-  selection.selectAll(orderedIds.value)
+function onSelectAll(on = true): void {
+  if (on) selection.selectAll(orderedIds.value)
+  else selection.clear()
 }
 
 function onKeydown(e: KeyboardEvent): void {
@@ -230,12 +255,44 @@ onUnmounted(() => {
 })
 
 const bodyRef = ref<HTMLElement | null>(null)
-const galleryRef = ref<{ hitTest: (rect: ViewportRect) => string[] } | null>(null)
+const galleryRef = ref<{
+  hitTest: (rect: ViewportRect) => string[]
+  reveal: (id: string) => Promise<void>
+} | null>(null)
+watch(galleryRef, async (gallery) => {
+  if (!gallery || !comingBack) return
+  const { scrollTop, imageId } = comingBack
+  const body = bodyRef.value!
+  comingBack = null
+  await laidOut(body)
+  await gallery.reveal(imageId)
+  // Exactly where one was, unless the last image is somewhere else by now.
+  body.scrollTop = scrollTop
+  await gallery.reveal(imageId)
+})
+/** A page is prepared outside the document, where nothing has a size yet. */
+function laidOut(el: HTMLElement): Promise<void> {
+  return new Promise((resolve) => {
+    const observer = new ResizeObserver(() => {
+      if (!el.clientHeight) return
+      observer.disconnect()
+      resolve()
+    })
+    observer.observe(el)
+  })
+}
+onBeforeRouteLeave(() => {
+  galleryNav.left = {
+    total: list.total.value,
+    scrollTop: bodyRef.value?.scrollTop ?? 0,
+    uploads: completedTick.value,
+  }
+})
 const { marquee, onPointerDown: onMarqueeStart } = useMarqueeSelection({
   host: bodyRef,
   hitTest: (rect) => galleryRef.value?.hitTest(rect) ?? [],
   selection,
-  ignore: '.gcard, button, a',
+  ignore: '.gcard, .stable, button, a',
 })
 
 const SCROLL_TOP_THRESHOLD = 600
@@ -255,7 +312,7 @@ function onBodyScroll(): void {
 // that waits until the top is on screen and nothing is being selected.
 const UPLOADS_DELAY_MS = 1000
 const { completedTick } = useUpload()
-const uploadsFinished = ref(false)
+const uploadsFinished = ref(!!comingBack && comingBack.uploads !== completedTick.value)
 let uploadsTimer: ReturnType<typeof setTimeout> | undefined
 let totalTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -530,12 +587,16 @@ function ctxDelete(): void {
 
     <div class="gallery__main">
       <GalleryHeader
-        v-model:view="view"
-        v-model:density="density"
-        v-model:sort-type="sortType"
-        v-model:sort-direction="sortDirection"
+        :look="layout"
+        :grid-width="gridWidth"
+        :sort-type="sortType"
+        :sort-direction="sortDirection"
+        :sorts="sorts"
         :count="headerCount"
         :refreshing="list.refreshing.value"
+        @look="changeLayout"
+        @reset-look="resetLayout"
+        @sort="setSort"
         @toggle-sidebar="drawerOpen = !drawerOpen"
         @refresh="onRefresh"
       />
@@ -543,7 +604,7 @@ function ctxDelete(): void {
       <div
         ref="bodyRef"
         class="gallery__body"
-        :class="[`gallery__body--${density}`, { 'gallery__body--selecting': marquee }]"
+        :class="{ 'gallery__body--selecting': marquee }"
         @scroll.passive="onBodyScroll"
         @pointerdown="onMarqueeStart"
       >
@@ -571,11 +632,30 @@ function ctxDelete(): void {
             </div>
           </template>
 
-          <GalleryVirtual
+          <GalleryTable
+            v-if="layout.view === 'table'"
             ref="galleryRef"
             :images="images"
-            :view="view"
-            :density="density"
+            :look="layout"
+            :selected-ids="selection.selected.value"
+            :sort-type="sortType"
+            :sort-direction="sortDirection"
+            :sortable="sorts"
+            :loading-more="list.loadingMore.value"
+            :has-more="list.hasMore.value"
+            :context-enabled="canManageAnime"
+            @select="onSelect"
+            @select-all="onSelectAll"
+            @contextmenu="onContextMenu"
+            @load-more="list.loadMore()"
+            @favorite="onToggleFavorite"
+            @sort="sortBy"
+          />
+          <GalleryVirtual
+            v-else
+            ref="galleryRef"
+            :images="images"
+            :look="layout"
             :selectable="selection.active.value"
             :selected-ids="selection.selected.value"
             :scroll-el="bodyRef"
@@ -586,9 +666,14 @@ function ctxDelete(): void {
             @contextmenu="onContextMenu"
             @load-more="list.loadMore()"
             @favorite="onToggleFavorite"
+            @resize="gridWidth = $event"
           />
 
-          <div v-if="list.loadingMore.value" class="gallery__more" role="status">
+          <div
+            v-if="layout.view !== 'table' && list.loadingMore.value"
+            class="gallery__more"
+            role="status"
+          >
             <LSpinner :size="20" />
           </div>
         </LAsyncState>
@@ -608,7 +693,7 @@ function ctxDelete(): void {
       <LSelectionBar
         :count="selection.count.value"
         :total="images.length"
-        @select-all="onSelectAll"
+        @select-all="onSelectAll()"
         @clear="selection.clear()"
       >
         <LSelectionAction

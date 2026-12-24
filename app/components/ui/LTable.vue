@@ -1,9 +1,10 @@
 <script setup lang="ts" generic="T">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import type { ViewportRect } from '~/composables/useMarqueeSelection'
 
-// Frame of the tables in the settings. Inside <SettingsShell fill> it takes the height that is
-// left in the window and scrolls inside; otherwise it is as long as its rows and the page
-// scrolls. The column titles stay in view either way.
+// A table of any length. It is as long as its rows and scrolls with the page or with an element
+// around it; with a height of its own, as inside <SettingsShell fill>, it scrolls itself. The
+// column titles stay in view either way.
 //
 // Only the rows on the screen are rendered: there are thousands of tags. The "head" and "row"
 // slots are the cells, as many as there are columns.
@@ -19,18 +20,19 @@ const props = withDefaults(
     /** The same for phones; hide the cells that do not fit with "stable__wide". */
     columnsNarrow: string
     /** Rows open with a click and get a checkbox on the left. */
-    editable?: boolean
+    interactive?: boolean
     selectedIds?: Set<string>
     hasMore?: boolean
     loadingMore?: boolean
   }>(),
-  { editable: false, selectedIds: () => new Set(), hasMore: false, loadingMore: false },
+  { interactive: false, selectedIds: () => new Set(), hasMore: false, loadingMore: false },
 )
 const emit = defineEmits<{
   open: [item: T]
   select: [id: string, modifiers: { shift: boolean; meta: boolean }]
   /** The checkbox in the head: select all rows of the table, or none of them. */
   selectAll: [on: boolean]
+  contextmenu: [item: T, event: MouseEvent]
   loadMore: []
 }>()
 
@@ -56,7 +58,7 @@ function select(item: T, event: MouseEvent): void {
 }
 // A click opens the row, but once something is selected it selects, as in the gallery.
 function onRowClick(item: T, event: MouseEvent): void {
-  if (!props.editable) return
+  if (!props.interactive) return
   if (props.selectedIds.size || event.shiftKey || event.metaKey || event.ctrlKey) {
     select(item, event)
   } else {
@@ -106,7 +108,33 @@ onUnmounted(() => {
   resize?.disconnect()
 })
 // A shorter list may end above the place that was scrolled to.
-watch(() => props.items.length, measure, { flush: 'post' })
+watch([() => props.items.length, () => props.rowHeight], measure, { flush: 'post' })
+
+/** Ids of the rows that a rectangle on the screen touches, also of those not rendered. */
+function hitTest(rect: ViewportRect): string[] {
+  const box = body.value?.getBoundingClientRect()
+  if (!box || rect.right < box.left || rect.left > box.right) return []
+  const from = Math.max(Math.floor((rect.top - box.top) / props.rowHeight), 0)
+  const to = Math.max(Math.ceil((rect.bottom - box.top) / props.rowHeight), 0)
+  return props.items.slice(from, to).map(idOf)
+}
+
+/** Bring a row into view, in the middle, unless it is. */
+async function reveal(id: string): Promise<void> {
+  const index = props.items.findIndex((item) => idOf(item) === id)
+  if (index < 0) return
+  first.value = Math.max(index - OVERSCAN, 0)
+  last.value = index + OVERSCAN
+  await nextTick()
+  const row = body.value?.children[index - first.value]
+  row?.scrollIntoView({ block: isInView(row) ? 'nearest' : 'center' })
+  measure()
+}
+function isInView(row: Element): boolean {
+  const box = row.getBoundingClientRect()
+  return box.top >= 0 && box.bottom <= window.innerHeight
+}
+defineExpose({ hitTest, reveal })
 
 // ── Loading more ─────────────────────────────────────────────────────────────
 // Reaches up from the end of the rows, so that the next ones load before the end is in view.
@@ -125,12 +153,12 @@ useLoadMore(
     role="table"
     :aria-rowcount="hasMore ? -1 : items.length + 1"
     :style="{
-      '--cols': (editable ? CHECK_COLUMN : '') + columns,
-      '--cols-narrow': (editable ? CHECK_COLUMN : '') + columnsNarrow,
+      '--cols': (interactive ? CHECK_COLUMN : '') + columns,
+      '--cols-narrow': (interactive ? CHECK_COLUMN : '') + columnsNarrow,
     }"
   >
     <div class="stable__head mono" role="row">
-      <span v-if="editable" role="columnheader">
+      <span v-if="interactive" role="columnheader">
         <button
           type="button"
           class="stable__check"
@@ -162,15 +190,16 @@ useLoadMore(
         class="stable__row"
         :class="{
           'stable__row--last': index === items.length - 1,
-          'stable__row--editable': editable,
+          'stable__row--interactive': interactive,
           'stable__row--selected': selectedIds.has(idOf(item)),
         }"
         :style="{ height: `${rowHeight}px` }"
         role="row"
-        :aria-selected="editable ? selectedIds.has(idOf(item)) : undefined"
+        :aria-selected="interactive ? selectedIds.has(idOf(item)) : undefined"
         @click="onRowClick(item, $event)"
+        @contextmenu="emit('contextmenu', item, $event)"
       >
-        <span v-if="editable" role="cell">
+        <span v-if="interactive" role="cell">
           <button
             type="button"
             class="stable__check"
@@ -212,13 +241,15 @@ useLoadMore(
 }
 .stable__head {
   position: sticky;
-  top: var(--topnav-h);
+  /* Where the top of the scrolled area is covered by something. */
+  top: var(--stable-top, var(--topnav-h));
   z-index: 1;
   min-height: 36px;
   border-radius: var(--radius-m) var(--radius-m) 0 0;
   font-size: 10px;
   color: var(--color-muted);
   letter-spacing: 1px;
+  text-transform: uppercase;
   background: var(--color-bg);
 }
 .stable__row {
@@ -229,10 +260,10 @@ useLoadMore(
   border-bottom: 0;
   border-radius: 0 0 var(--radius-m) var(--radius-m);
 }
-.stable__row--editable {
+.stable__row--interactive {
   cursor: pointer;
 }
-.stable__row--editable:hover {
+.stable__row--interactive:hover {
   background: var(--color-surface);
 }
 .stable__row--selected,

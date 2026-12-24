@@ -19,6 +19,13 @@ export interface Timecode {
   seconds: number
 }
 
+/** "12:07", with hours "1:02:07". */
+export function formatTimecode(totalSeconds: number): string {
+  const { hours, minutes, seconds } = splitTimecode(totalSeconds)
+  const two = (n: number): string => String(n).padStart(2, '0')
+  return hours ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`
+}
+
 export function splitTimecode(totalSeconds: number): Timecode {
   const whole = Math.max(0, Math.floor(totalSeconds))
   return {

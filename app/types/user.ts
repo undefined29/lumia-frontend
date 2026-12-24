@@ -22,10 +22,14 @@ export interface UserResponseDto {
    * Absent when the backend does not store it yet.
    */
   accentColor?: string | null
+  /** How the site looks, by name of the setting. Absent when the backend does not store it. */
+  uiSettings?: Record<string, unknown>
 }
 
 export interface UpdateSettingsDto {
-  accentColor: string | null
+  accentColor?: string | null
+  /** Only the named settings change. */
+  uiSettings?: Record<string, unknown>
 }
 
 export interface UpdatePermissionsDto {

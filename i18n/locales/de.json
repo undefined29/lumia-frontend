@@ -247,14 +247,69 @@
     "imageSearchFailed": "Bildsuche fehlgeschlagen",
     "imageSearchNotImage": "Bitte eine Bilddatei wählen",
     "sortLabel": "Sortierung",
-    "sort_newest": "Neueste zuerst",
-    "sort_oldest": "Älteste zuerst",
-    "sort_timecodeDesc": "Zeitcode ↓",
-    "sort_timecodeAsc": "Zeitcode ↑",
     "withoutEpisodeLink": "Ohne Episodenlink",
     "onlyFavorites": "Nur Favoriten",
     "scrollTop": "Nach oben",
-    "favorite": "Favorit"
+    "favorite": "Favorit",
+    "viewTable": "Tabelle",
+    "sort": {
+      "createdAt": {
+        "label": "Hochgeladen",
+        "desc": "Neueste zuerst",
+        "asc": "Älteste zuerst"
+      },
+      "timestampSeconds": {
+        "label": "Zeitcode",
+        "asc": "Vom Anfang",
+        "desc": "Vom Ende"
+      },
+      "fileSize": {
+        "label": "Dateigröße",
+        "desc": "Größte Dateien zuerst",
+        "asc": "Kleinste Dateien zuerst"
+      },
+      "resolution": {
+        "label": "Auflösung",
+        "desc": "Höchste zuerst",
+        "asc": "Niedrigste zuerst"
+      },
+      "random": {
+        "label": "Zufällig",
+        "again": "Neu mischen"
+      }
+    }
+  },
+  "galleryLook": {
+    "perRow": "Bilder pro Reihe",
+    "gap": "Abstand",
+    "shape": "Kachelform",
+    "shapes": {
+      "square": "Quadrat",
+      "portrait": "3:4",
+      "landscape": "4:3",
+      "wide": "16:9"
+    },
+    "labels": "Beschriftung",
+    "labelModes": {
+      "hover": "Beim Überfahren",
+      "always": "Immer",
+      "never": "Nie"
+    },
+    "rowHeight": "Zeilenhöhe",
+    "columns": "Spalten",
+    "column": {
+      "series": "Anime",
+      "tags": "Tags",
+      "date": "Hochgeladen",
+      "timecode": "Zeitcode",
+      "dimensions": "Maße",
+      "fileSize": "Größe",
+      "format": "Format",
+      "type": "Typ"
+    },
+    "image": "BILD",
+    "noCharacters": "keine Charaktere",
+    "reset": "Zurücksetzen"
   },
   "image": {
     "breadcrumb": "Brotkrümel",

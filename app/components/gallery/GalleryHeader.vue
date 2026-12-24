@@ -3,23 +3,22 @@ import { computed, ref } from 'vue'
 import type { ImageSortType, ImageSortDirection } from '~/types/image'
 import { useUpload } from '~/composables/useUpload'
 import { formatCount } from '~/utils/format'
-
-export type GalleryView = 'masonry' | 'uniform'
-export type GalleryDensity = 'comfortable' | 'compact'
+import type { GalleryLayout } from '~/stores/galleryLayout'
 
 const props = defineProps<{
   count: number
-  view: GalleryView
-  density: GalleryDensity
+  look: GalleryLayout
+  /** Width that the columns of the grid share. */
+  gridWidth: number
   sortType: ImageSortType
   sortDirection: ImageSortDirection
+  sorts: readonly ImageSortType[]
   refreshing?: boolean
 }>()
 const emit = defineEmits<{
-  'update:view': [GalleryView]
-  'update:density': [GalleryDensity]
-  'update:sortType': [ImageSortType]
-  'update:sortDirection': [ImageSortDirection]
+  look: [Partial<GalleryLayout>]
+  resetLook: []
+  sort: [type: ImageSortType, direction: ImageSortDirection]
   toggleSidebar: []
   refresh: []
 }>()
@@ -33,12 +32,11 @@ const countLabel = computed(() =>
   t('gallery.imagesCount', { n: formatCount(props.count, locale.value) }, props.count),
 )
 
-function setView(view: GalleryView): void {
-  emit('update:view', view)
-}
-function cycleDensity(): void {
-  emit('update:density', props.density === 'comfortable' ? 'compact' : 'comfortable')
-}
+const views = computed(() => [
+  { value: 'masonry' as const, icon: 'masonry', label: t('gallery.viewMasonry') },
+  { value: 'uniform' as const, icon: 'grid', label: t('gallery.viewUniform') },
+  { value: 'table' as const, icon: 'list', label: t('gallery.viewTable') },
+])
 
 const refreshSpin = ref(false)
 function onRefresh(): void {
@@ -48,28 +46,6 @@ function onRefresh(): void {
 // Whole turns only: stop at the end of the one during which the refresh has finished.
 function onRefreshTurn(): void {
   if (!props.refreshing) refreshSpin.value = false
-}
-
-interface SortOption {
-  key: string
-  type: ImageSortType
-  direction: ImageSortDirection
-}
-const SORT_OPTIONS: SortOption[] = [
-  { key: 'newest', type: 'createdAt', direction: 'desc' },
-  { key: 'oldest', type: 'createdAt', direction: 'asc' },
-  { key: 'timecodeDesc', type: 'timestampSeconds', direction: 'desc' },
-  { key: 'timecodeAsc', type: 'timestampSeconds', direction: 'asc' },
-]
-const activeSortKey = computed(
-  () =>
-    SORT_OPTIONS.find((o) => o.type === props.sortType && o.direction === props.sortDirection)
-      ?.key ?? 'newest',
-)
-function selectSort(option: SortOption, close: () => void): void {
-  emit('update:sortType', option.type)
-  emit('update:sortDirection', option.direction)
-  close()
 }
 </script>
 
@@ -92,58 +68,20 @@ function selectSort(option: SortOption, close: () => void): void {
 
     <span class="ghead__spacer" />
 
-    <LDropdown align="right">
-      <template #trigger="{ open, toggle }">
-        <button
-          type="button"
-          class="ghead__sort"
-          :class="{ 'ghead__sort--open': open }"
-          :aria-label="t('gallery.sortLabel')"
-          @click="toggle"
-        >
-          <LIcon name="sort" :size="15" class="ghead__sort-icn" />
-          <span v-if="!isMobile" class="ghead__sort-label">{{
-            t(`gallery.sort_${activeSortKey}`)
-          }}</span>
-          <LIcon name="chev" :size="13" class="ghead__sort-chev" />
-        </button>
-      </template>
-      <template #menu="{ close }">
-        <button
-          v-for="option in SORT_OPTIONS"
-          :key="option.key"
-          type="button"
-          class="ghead__sort-item"
-          :class="{ 'ghead__sort-item--active': option.key === activeSortKey }"
-          @click="selectSort(option, close)"
-        >
-          {{ t(`gallery.sort_${option.key}`) }}
-        </button>
-      </template>
-    </LDropdown>
+    <GallerySortMenu
+      :type="sortType"
+      :direction="sortDirection"
+      :available="sorts"
+      @change="(type, direction) => emit('sort', type, direction)"
+    />
 
-    <div class="ghead__toggle" role="group" :aria-label="t('gallery.view')">
-      <button
-        type="button"
-        class="ghead__toggle-btn"
-        :class="{ 'ghead__toggle-btn--active': view === 'masonry' }"
-        :aria-pressed="view === 'masonry'"
-        :aria-label="t('gallery.viewMasonry')"
-        @click="setView('masonry')"
-      >
-        <LIcon name="grid" :size="14" />
-      </button>
-      <button
-        type="button"
-        class="ghead__toggle-btn"
-        :class="{ 'ghead__toggle-btn--active': view === 'uniform' }"
-        :aria-pressed="view === 'uniform'"
-        :aria-label="t('gallery.viewUniform')"
-        @click="setView('uniform')"
-      >
-        <LIcon name="picture" :size="14" />
-      </button>
-    </div>
+    <LSegmented
+      class="ghead__toggle"
+      :model-value="look.view"
+      :options="views"
+      :label="t('gallery.view')"
+      @update:model-value="emit('look', { view: $event })"
+    />
 
     <LButton
       variant="ghost"
@@ -157,15 +95,28 @@ function selectSort(option: SortOption, close: () => void): void {
       @animationend="onRefreshTurn"
     />
 
-    <LButton
-      variant="ghost"
-      size="md"
-      icon="sliders"
-      :aria-label="t('gallery.density')"
-      @click="cycleDensity"
-    >
-      <span v-if="!isMobile" class="ghead__label">{{ t('gallery.density') }}</span>
-    </LButton>
+    <LDropdown align="right" panel>
+      <template #trigger="{ open, toggle }">
+        <LButton
+          variant="ghost"
+          size="md"
+          icon="sliders"
+          :aria-label="t('gallery.density')"
+          :aria-expanded="open"
+          @click="toggle"
+        >
+          <span v-if="!isMobile" class="ghead__label">{{ t('gallery.density') }}</span>
+        </LButton>
+      </template>
+      <template #menu>
+        <GalleryLayoutMenu
+          :look="look"
+          :grid-width="gridWidth"
+          @change="emit('look', $event)"
+          @reset="emit('resetLook')"
+        />
+      </template>
+    </LDropdown>
 
     <GalleryImageSearch />
 
@@ -232,80 +183,7 @@ function selectSort(option: SortOption, close: () => void): void {
   flex: 1;
 }
 .ghead__toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  background: var(--color-surface2);
-  border-radius: var(--radius-m);
-  border: 1px solid var(--color-border);
-}
-.ghead__toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 5px 9px;
-  border-radius: var(--radius-s);
-  color: var(--color-muted);
-  transition:
-    background var(--dur-fast),
-    color var(--dur-fast);
-}
-.ghead__toggle-btn--active {
-  background: var(--color-surface3);
-  color: var(--color-text);
-}
-
-.ghead__sort {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  /* Same height as the view toggle next to it (4px padding + 24px buttons + border). */
   height: 34px;
-  padding: 0 12px;
-  border-radius: var(--radius-m);
-  color: var(--color-text2);
-  background: transparent;
-  border: 1px solid var(--color-border);
-  font-size: 13px;
-  font-weight: 500;
-  transition:
-    background var(--dur-fast),
-    border-color var(--dur-fast),
-    color var(--dur-fast);
-}
-.ghead__sort:hover,
-.ghead__sort--open {
-  background: var(--color-surface2);
-  color: var(--color-text);
-  border-color: var(--color-border-hi);
-}
-.ghead__sort-icn,
-.ghead__sort-chev {
-  color: var(--color-muted);
-  flex-shrink: 0;
-}
-.ghead__sort-label {
-  white-space: nowrap;
-}
-.ghead__sort-item {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: var(--radius-s);
-  font-size: 13px;
-  color: var(--color-text2);
-  white-space: nowrap;
-}
-.ghead__sort-item:hover {
-  background: var(--color-surface2);
-  color: var(--color-text);
-}
-.ghead__sort-item--active {
-  background: var(--color-surface2);
-  color: var(--color-accent-text);
 }
 
 .ghead__refresh--spin :deep(svg) {
@@ -319,11 +197,6 @@ function selectSort(option: SortOption, close: () => void): void {
 
 /* Header is narrower than the viewport while the filter sidebar is visible (tablet / small laptop):
    collapse text labels to icons before the row overflows. */
-@container (max-width: 760px) {
-  .ghead__sort-label {
-    display: none;
-  }
-}
 @container (max-width: 680px) {
   .ghead :deep(.btn:has(.ghead__label)) {
     padding: 0;
@@ -352,24 +225,18 @@ function selectSort(option: SortOption, close: () => void): void {
     gap: 2px;
     padding: 0 8px;
   }
-  /* Icon only here: a square matching the compact toggle (3px padding + 24px + border). */
-  .ghead__sort {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    gap: 0;
-  }
-  .ghead__sort-chev {
-    display: none;
-  }
   .ghead__toggle {
-    padding: 3px;
-    gap: 2px;
+    height: 32px;
     /* The row gap is tight here; the two bordered controls need air between them. */
     margin-left: 8px;
   }
-  .ghead__toggle-btn {
-    padding: 5px 7px;
+  .ghead__toggle :deep(.segmented__btn) {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 350px) {
+  .ghead__refresh {
+    display: none;
   }
 }
 </style>

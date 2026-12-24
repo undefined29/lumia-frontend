@@ -1,3 +1,4 @@
+import type { SeriesResponseDto } from '~/types/series'
 import type { ImageStatus, SourceType } from './image'
 import type { SeasonStatus } from './season'
 import type { TagCategory, ImageTagRef } from './tag'
@@ -52,10 +53,17 @@ export interface AnimeView {
   hue: number
   coverImageId: string | null
   coverUrl: string | null
-  bannerUrl: string | null
+  /** The cover in its original size. */
+  coverFullUrl: string | null
   seasonsCount: number
   episodesCount: number
   isOngoing: boolean
+}
+
+/** An anime of the library. */
+export interface LibraryItem extends AnimeView {
+  imagesCount: number
+  dto: SeriesResponseDto
 }
 
 export interface SeasonView {
@@ -63,6 +71,8 @@ export interface SeasonView {
   seriesId: string
   number: number
   title: string
+  /** The title that was given to it, if any. */
+  ownTitle: string | null
   status: SeasonStatus | null
   isOngoing: boolean
   episodesCount: number
@@ -76,6 +86,8 @@ export interface EpisodeView {
   seasonId: string
   number: number
   title: string
+  /** The title that was given to it, if any. */
+  ownTitle: string | null
   imagesCount: number
   isEmpty: boolean
   hue: number

@@ -275,7 +275,7 @@ async function resolveSeriesCovers(views: AnimeView[]): Promise<AnimeView[]> {
 }
 
 async function loadSeries(): Promise<void> {
-  const rows = await api.listSeries()
+  const rows = await api.listAllSeries()
   series.value = await resolveSeriesCovers(rows.map((s) => toAnimeView(s)))
 }
 

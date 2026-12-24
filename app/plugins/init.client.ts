@@ -12,8 +12,8 @@ export default defineNuxtPlugin(async () => {
 
   useAccentSync()
 
-  useGalleryLayoutStore().init()
-  useLayoutSync()
+  useUiSettingsStore().init()
+  useUiSettingsSync()
 
   if (!userStore.token) {
     const { bootstrapSession } = useAuth()

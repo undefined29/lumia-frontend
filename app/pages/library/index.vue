@@ -1,100 +1,187 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import type { AnimeView } from '~/types/view'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import type { LibraryItem } from '~/types/view'
 import type { SeasonResponseDto } from '~/types/season'
+import type { SeriesResponseDto } from '~/types/series'
 import { ApiError } from '~/types/api'
 import { deriveSeriesAggregates } from '~/utils/adapters'
-import { thumbUrlFromKey } from '~/utils/format'
+import { imageUrlFromKey, thumbUrlFromKey } from '~/utils/format'
+import {
+  CARD_SHAPES,
+  LIBRARY_SORTS,
+  cardWidth,
+  cardsPerRow,
+  maxCards,
+  parseLibraryLayout,
+  type CardShape,
+  type LibrarySort,
+} from '~/utils/libraryLayout'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const config = useRuntimeConfig()
 const { api } = useApi()
 const adapters = useAdapters()
 const { canManageAnime } = usePermissions()
+const { toSeries } = useGalleryLink()
 
 const baseCdnUrl = config.public.baseCdnUrl as string
 
 type FilterKey = 'all' | 'ongoing' | 'finished' | 'hasGallery' | 'empty'
-type SortKey = 'recent' | 'title' | 'rating'
-
 const FILTERS: FilterKey[] = ['all', 'ongoing', 'finished', 'hasGallery', 'empty']
-const SORTS: SortKey[] = ['recent', 'title', 'rating']
 
 const search = ref('')
 const activeFilter = ref<FilterKey>('all')
-const activeSort = ref<SortKey>('recent')
 
-const resource = useAsyncResource<AnimeView[]>(async () => {
-  const series = await api.listSeries()
-  return Promise.all(
-    series.map(async (s) => {
-      const [seasons, cover] = await Promise.all([
-        api.listSeasons(s.id).catch(() => [] as SeasonResponseDto[]),
-        s.coverImageId ? api.getImage(s.coverImageId).catch(() => null) : Promise.resolve(null),
-      ])
-      const view = adapters.toAnimeView({ ...s, ...deriveSeriesAggregates(seasons) })
-      return cover
-        ? { ...view, coverUrl: thumbUrlFromKey(cover.storageKey, baseCdnUrl, true) || null }
-        : view
-    }),
-  )
+const resource = useAsyncResource<LibraryItem[]>(
+  async () => {
+    const [series, facets] = await Promise.all([
+      api.listAllSeries(),
+      api.gallerySeries().catch(() => ({ series: [] })),
+    ])
+    const images = new Map(facets.series.map((s) => [s.seriesId, s.imagesCount]))
+    return Promise.all(series.map((dto) => loadItem(dto, images.get(dto.id) ?? 0)))
+  },
+  // An empty library shows its own page, with the button to add the first anime.
+  { isEmpty: () => false },
+)
+async function loadItem(dto: SeriesResponseDto, imagesCount: number): Promise<LibraryItem> {
+  const [seasons, cover] = await Promise.all([
+    api.listSeasons(dto.id).catch(() => [] as SeasonResponseDto[]),
+    dto.coverImageId ? api.getImage(dto.coverImageId).catch(() => null) : null,
+  ])
+  return {
+    ...adapters.toAnimeView({ ...dto, ...deriveSeriesAggregates(seasons) }),
+    coverUrl: thumbUrlFromKey(cover?.storageKey, baseCdnUrl, true) || null,
+    coverFullUrl: imageUrlFromKey(cover?.storageKey, baseCdnUrl) || null,
+    imagesCount,
+    dto,
+  }
+}
+
+// ── Look ─────────────────────────────────────────────────────────────────────
+const { value: layout, change } = useScreenSetting('library', parseLibraryLayout)
+
+const VIEWS = computed(() => [
+  { value: 'cards' as const, icon: 'grid', label: t('library.viewCards') },
+  { value: 'table' as const, icon: 'list', label: t('library.viewTable') },
+])
+const shapes = Object.keys(CARD_SHAPES) as CardShape[]
+
+const gridHost = ref<HTMLElement | null>(null)
+const gridWidth = ref(0)
+let resize: ResizeObserver | null = null
+onMounted(() => {
+  resize = new ResizeObserver(([entry]) => (gridWidth.value = entry!.contentRect.width))
+  if (gridHost.value) resize.observe(gridHost.value)
 })
+onUnmounted(() => resize?.disconnect())
 
-function matchesFilter(anime: AnimeView): boolean {
+const columns = computed(() => cardsPerRow(gridWidth.value, layout.value))
+const cardPx = computed(() => cardWidth(gridWidth.value, columns.value))
+const gridStyle = computed(() => ({
+  '--columns': columns.value,
+  '--aspect': CARD_SHAPES[layout.value.shape],
+}))
+function setPerRow(count: number): void {
+  change({ cardWidth: Math.round(cardWidth(gridWidth.value, count)) })
+}
+
+// ── Order and filters ────────────────────────────────────────────────────────
+// Names from A to Z, everything else from the most.
+const descending = computed(() => (layout.value.sort === 'title') === layout.value.reversed)
+
+function sortBy(sort: LibrarySort): void {
+  change({ sort, reversed: sort === layout.value.sort ? !layout.value.reversed : false })
+}
+
+const SORT_VALUES: Record<Exclude<LibrarySort, 'title'>, (item: LibraryItem) => number> = {
+  recent: (item) => new Date(item.dto.createdAt).getTime(),
+  rating: (item) => item.rating ?? 0,
+  year: (item) => Number(item.year?.slice(-4) ?? 0),
+  seasons: (item) => item.seasonsCount,
+  episodes: (item) => item.episodesCount,
+  images: (item) => item.imagesCount,
+}
+
+function matchesFilter(item: LibraryItem): boolean {
   switch (activeFilter.value) {
     case 'ongoing':
-      return anime.isOngoing
+      return item.isOngoing
     case 'finished':
-      return !anime.isOngoing
+      return !item.isOngoing
     case 'hasGallery':
-      return anime.episodesCount > 0
+      return item.imagesCount > 0
     case 'empty':
-      return anime.episodesCount === 0
-    case 'all':
+      return item.imagesCount === 0
     default:
       return true
   }
 }
 
-const visible = computed<AnimeView[]>(() => {
-  const list = resource.data.value ?? []
+const visible = computed<LibraryItem[]>(() => {
   const term = search.value.trim().toLowerCase()
-  const filtered = list.filter((a) => {
-    if (!matchesFilter(a)) return false
-    if (!term) return true
-    return (
-      a.title.toLowerCase().includes(term) ||
-      (a.titleSecondary?.toLowerCase().includes(term) ?? false)
+  const { sort } = layout.value
+  const direction = descending.value ? -1 : 1
+  return (resource.data.value ?? [])
+    .filter(
+      (item) =>
+        matchesFilter(item) &&
+        [item.dto.titleRus, item.dto.titleEng, item.dto.titleJap].some((title) =>
+          title?.toLowerCase().includes(term),
+        ),
     )
-  })
-  const sorted = [...filtered]
-  switch (activeSort.value) {
-    case 'title':
-      sorted.sort((a, b) => a.title.localeCompare(b.title))
-      break
-    case 'rating':
-      sorted.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-      break
-    case 'recent':
-    default:
-      break
-  }
-  return sorted
+    .sort(
+      (a, b) =>
+        direction *
+        (sort === 'title'
+          ? a.title.localeCompare(b.title, locale.value)
+          : SORT_VALUES[sort](a) - SORT_VALUES[sort](b)),
+    )
 })
 
 const totalCount = computed(() => resource.data.value?.length ?? 0)
-
-function openTitle(id: string): void {
-  navigateTo(localePath(`/library/${id}`))
-}
-
-function selectSort(key: SortKey, close: () => void): void {
-  activeSort.value = key
-  close()
-}
-
 const showFilters = ref(true)
+
+// ── Actions ──────────────────────────────────────────────────────────────────
+const menu = ref<{ open: boolean; x: number; y: number; item: LibraryItem | null }>({
+  open: false,
+  x: 0,
+  y: 0,
+  item: null,
+})
+function openMenu(item: LibraryItem, position: { x: number; y: number }): void {
+  menu.value = { open: true, ...position, item }
+}
+function closeMenu(): void {
+  menu.value = { ...menu.value, open: false }
+}
+
+const editor = ref<{
+  create: () => void
+  edit: (
+    series: SeriesResponseDto,
+    coverUrl: string | null,
+    inside: { seasons: number; episodes: number; images: number },
+  ) => void
+} | null>(null)
+function editItem(item: LibraryItem): void {
+  editor.value?.edit(item.dto, item.coverUrl, {
+    seasons: item.seasonsCount,
+    episodes: item.episodesCount,
+    images: item.imagesCount,
+  })
+}
+async function onSaved(dto: SeriesResponseDto): Promise<void> {
+  const old = resource.data.value?.find((item) => item.id === dto.id)
+  const item = await loadItem(dto, old?.imagesCount ?? 0)
+  resource.data.value = (resource.data.value ?? []).map((other) =>
+    other.id === item.id ? item : other,
+  )
+}
+function onDeleted(id: string): void {
+  resource.data.value = (resource.data.value ?? []).filter((item) => item.id !== id)
+}
 
 const importOpen = ref(false)
 const importing = ref(false)
@@ -153,9 +240,21 @@ useSeoMeta({
           @click="showFilters = !showFilters"
           >{{ t('library.filters') }}</LButton
         >
-        <LButton v-if="canManageAnime" variant="primary" icon="plus" @click="openImport">{{
-          t('library.addTitle')
-        }}</LButton>
+        <LDropdown v-if="canManageAnime" align="right">
+          <template #trigger="{ open, toggle }">
+            <LButton variant="primary" icon="plus" :aria-expanded="open" @click="toggle">{{
+              t('library.addTitle')
+            }}</LButton>
+          </template>
+          <template #menu="{ close }">
+            <LMenuItem icon="download" @select="(close(), openImport())">{{
+              t('library.importShikimori')
+            }}</LMenuItem>
+            <LMenuItem icon="edit" @select="(close(), editor?.create())">{{
+              t('library.createByHand')
+            }}</LMenuItem>
+          </template>
+        </LDropdown>
       </div>
     </header>
 
@@ -173,60 +272,149 @@ useSeoMeta({
         {{ t(`library.${key}`) }}
       </button>
       <span class="library__bar-spacer" />
-      <span class="library__bar-label mono">{{ t('library.sort') }}</span>
-      <LDropdown>
+      <LDropdown align="right">
         <template #trigger="{ toggle }">
-          <button type="button" class="pill pill--sort" @click="toggle">
-            {{ t(`library.sort_${activeSort}`) }}
+          <button
+            type="button"
+            class="pill pill--sort"
+            :aria-label="t('gallery.sortLabel')"
+            @click="toggle"
+          >
+            <LIcon :name="descending ? 'arrowDown' : 'arrowUp'" :size="12" />
+            {{ t(`library.sort_${layout.sort}`) }}
             <LIcon name="chev" :size="12" />
           </button>
         </template>
-        <template #menu="{ close }">
+        <template #menu>
           <button
-            v-for="key in SORTS"
+            v-for="key in LIBRARY_SORTS"
             :key="key"
             type="button"
             class="menu-item"
-            :class="{ 'menu-item--active': activeSort === key }"
-            @click="selectSort(key, close)"
+            :class="{ 'menu-item--active': layout.sort === key }"
+            @click="sortBy(key)"
           >
             {{ t(`library.sort_${key}`) }}
+            <LIcon
+              v-if="layout.sort === key"
+              :name="descending ? 'arrowDown' : 'arrowUp'"
+              :size="13"
+            />
           </button>
+        </template>
+      </LDropdown>
+      <LSegmented
+        :model-value="layout.view"
+        :options="VIEWS"
+        :label="t('gallery.view')"
+        @update:model-value="change({ view: $event })"
+      />
+      <LDropdown v-if="layout.view === 'cards'" align="right" panel>
+        <template #trigger="{ open, toggle }">
+          <LButton
+            variant="ghost"
+            size="sm"
+            icon="sliders"
+            :aria-label="t('gallery.density')"
+            :title="t('gallery.density')"
+            :aria-expanded="open"
+            @click="toggle"
+          />
+        </template>
+        <template #menu>
+          <div class="library__look">
+            <LRange
+              :model-value="columns"
+              :min="1"
+              :max="maxCards(gridWidth)"
+              :label="t('library.perRow')"
+              @update:model-value="setPerRow"
+            />
+            <div>
+              <div class="library__look-label">{{ t('library.shape') }}</div>
+              <div class="library__shapes">
+                <button
+                  v-for="shape in shapes"
+                  :key="shape"
+                  type="button"
+                  class="pill"
+                  :class="{ 'pill--active': layout.shape === shape }"
+                  :aria-pressed="layout.shape === shape"
+                  @click="change({ shape, cardWidth: null })"
+                >
+                  {{ t(`library.shapes.${shape}`) }}
+                </button>
+              </div>
+            </div>
+          </div>
         </template>
       </LDropdown>
     </div>
 
-    <LAsyncState
-      :status="resource.status.value"
-      :error="resource.error.value"
-      @retry="resource.retry"
-    >
-      <template #loading>
-        <div class="library__grid">
-          <LSkeleton
-            v-for="n in 10"
-            :key="n"
-            height="0"
-            radius="var(--radius-m)"
-            class="library__skeleton"
+    <div ref="gridHost" :style="gridStyle">
+      <LAsyncState
+        :status="resource.status.value"
+        :error="resource.error.value"
+        @retry="resource.retry"
+      >
+        <template #loading>
+          <div class="library__grid">
+            <LSkeleton
+              v-for="n in columns * 2"
+              :key="n"
+              height="0"
+              radius="var(--radius-m)"
+              class="library__skeleton"
+            />
+          </div>
+        </template>
+
+        <div v-if="!visible.length" class="library__empty">
+          <span class="library__empty-text">{{
+            totalCount ? t('library.noMatches') : t('library.noAnime')
+          }}</span>
+        </div>
+        <AnimeTable
+          v-else-if="layout.view === 'table'"
+          :items="visible"
+          :sort="layout.sort"
+          :descending="descending"
+          @open="navigateTo(localePath(`/library/${$event.id}`))"
+          @menu="openMenu"
+          @sort="sortBy"
+        />
+        <div v-else class="library__grid">
+          <AnimeCard
+            v-for="anime in visible"
+            :key="anime.id"
+            v-reveal
+            :anime="anime"
+            :aspect="CARD_SHAPES[layout.shape]"
+            :width="cardPx"
+            @menu="openMenu(anime, $event)"
           />
         </div>
-      </template>
+      </LAsyncState>
+    </div>
 
-      <div v-if="visible.length" class="library__grid">
-        <AnimePoster
-          v-for="anime in visible"
-          :key="anime.id"
-          v-reveal
-          :anime="anime"
-          @select="openTitle"
-        />
-      </div>
-      <div v-else class="library__empty">
-        <span class="library__empty-text">{{ t('library.noMatches') }}</span>
-      </div>
-    </LAsyncState>
+    <LContextMenu :open="menu.open" :x="menu.x" :y="menu.y" @close="closeMenu">
+      <LMenuItem
+        icon="grid"
+        :disabled="!menu.item?.imagesCount"
+        @select="(closeMenu(), navigateTo(toSeries(menu.item!)))"
+        >{{ t('tagEdit.toImages') }}</LMenuItem
+      >
+      <LMenuItem v-if="canManageAnime" icon="edit" @select="(closeMenu(), editItem(menu.item!))">{{
+        t('library.editSeries')
+      }}</LMenuItem>
+    </LContextMenu>
 
+    <SeriesEditor
+      ref="editor"
+      @saved="onSaved"
+      @created="navigateTo(localePath(`/library/${$event.id}`))"
+      @deleted="onDeleted"
+    />
     <ImportShikimoriModal
       :open="importOpen"
       :title="t('library.importTitle')"
@@ -340,7 +528,9 @@ useSeoMeta({
   background: var(--color-surface2);
 }
 .menu-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   text-align: left;
   padding: 8px 10px;
@@ -357,12 +547,28 @@ useSeoMeta({
 }
 .library__grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: var(--space-4);
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 16px;
 }
 .library__skeleton {
-  aspect-ratio: 2 / 3;
-  height: auto;
+  aspect-ratio: var(--aspect);
+  height: auto !important;
+}
+.library__look {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 240px;
+  padding: 10px;
+}
+.library__look-label {
+  margin-bottom: var(--space-2);
+  font-size: 12.5px;
+  color: var(--color-text2);
+}
+.library__shapes {
+  display: flex;
+  gap: 6px;
 }
 .library__empty {
   display: flex;
@@ -375,17 +581,9 @@ useSeoMeta({
   color: var(--color-muted);
 }
 
-@media (max-width: 1024px) {
-  .library__grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
 @media (max-width: 768px) {
   .library {
     padding: var(--space-5) var(--space-4) var(--space-6);
-  }
-  .library__grid {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 </style>

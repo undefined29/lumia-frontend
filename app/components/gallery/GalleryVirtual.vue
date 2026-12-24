@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import type { ImageView } from '~/types/view'
-import { TILE_SHAPES, type GalleryLayout } from '~/stores/galleryLayout'
+import { TILE_SHAPES, type GalleryLayout } from '~/utils/galleryLayout'
 import { columnCount as countColumns, columnWidth } from '~/utils/galleryGrid'
 import { useBreakpoint } from '~/composables/useBreakpoint'
 import type { ViewportRect } from '~/composables/useMarqueeSelection'

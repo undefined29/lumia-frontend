@@ -20,7 +20,7 @@ export function useSeriesSearch() {
   async function load(): Promise<void> {
     loading.value = true
     try {
-      const rows = await api.listSeries()
+      const rows = await api.listAllSeries()
       base.value = rows.map((s) => toAnimeView(s))
     } finally {
       loading.value = false

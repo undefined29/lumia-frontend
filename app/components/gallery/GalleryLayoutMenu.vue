@@ -8,7 +8,7 @@ import {
   type GalleryLayout,
   type TableColumn,
   type TileShape,
-} from '~/stores/galleryLayout'
+} from '~/utils/galleryLayout'
 import { columnCount, columnWidth, maxColumns } from '~/utils/galleryGrid'
 
 // "Density": how large the pictures are and what is shown with them, for the current view.

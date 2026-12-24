@@ -21,11 +21,19 @@ const props = withDefaults(
     columnsNarrow: string
     /** Rows open with a click and get a checkbox on the left. */
     interactive?: boolean
+    /** With false, no checkboxes: the rows only open. */
+    selectable?: boolean
     selectedIds?: Set<string>
     hasMore?: boolean
     loadingMore?: boolean
   }>(),
-  { interactive: false, selectedIds: () => new Set(), hasMore: false, loadingMore: false },
+  {
+    interactive: false,
+    selectable: true,
+    selectedIds: () => new Set(),
+    hasMore: false,
+    loadingMore: false,
+  },
 )
 const emit = defineEmits<{
   open: [item: T]
@@ -41,6 +49,7 @@ const { t } = useI18n()
 // ── Selection ────────────────────────────────────────────────────────────────
 const CHECK_COLUMN = '32px '
 
+const checks = computed(() => props.interactive && props.selectable)
 const selectedCount = computed(() =>
   props.selectedIds.size
     ? props.items.filter((item) => props.selectedIds.has(idOf(item))).length
@@ -59,7 +68,8 @@ function select(item: T, event: MouseEvent): void {
 // A click opens the row, but once something is selected it selects, as in the gallery.
 function onRowClick(item: T, event: MouseEvent): void {
   if (!props.interactive) return
-  if (props.selectedIds.size || event.shiftKey || event.metaKey || event.ctrlKey) {
+  if (!props.selectable) emit('open', item)
+  else if (props.selectedIds.size || event.shiftKey || event.metaKey || event.ctrlKey) {
     select(item, event)
   } else {
     emit('open', item)
@@ -153,12 +163,12 @@ useLoadMore(
     role="table"
     :aria-rowcount="hasMore ? -1 : items.length + 1"
     :style="{
-      '--cols': (interactive ? CHECK_COLUMN : '') + columns,
-      '--cols-narrow': (interactive ? CHECK_COLUMN : '') + columnsNarrow,
+      '--cols': (checks ? CHECK_COLUMN : '') + columns,
+      '--cols-narrow': (checks ? CHECK_COLUMN : '') + columnsNarrow,
     }"
   >
     <div class="stable__head mono" role="row">
-      <span v-if="interactive" role="columnheader">
+      <span v-if="checks" role="columnheader">
         <button
           type="button"
           class="stable__check"
@@ -195,11 +205,11 @@ useLoadMore(
         }"
         :style="{ height: `${rowHeight}px` }"
         role="row"
-        :aria-selected="interactive ? selectedIds.has(idOf(item)) : undefined"
+        :aria-selected="checks ? selectedIds.has(idOf(item)) : undefined"
         @click="onRowClick(item, $event)"
         @contextmenu="emit('contextmenu', item, $event)"
       >
-        <span v-if="interactive" role="cell">
+        <span v-if="checks" role="cell">
           <button
             type="button"
             class="stable__check"

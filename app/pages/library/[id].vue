@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
-import type { SeasonResponseDto } from '~/types/season'
+import { ref, computed, watch, onUnmounted } from 'vue'
+import type { SeasonResponseDto, UpdateSeasonDto } from '~/types/season'
 import type { SeriesResponseDto } from '~/types/series'
 import type { AnimeView, SeasonView, EpisodeView } from '~/types/view'
 import { ApiError } from '~/types/api'
 import { deriveSeriesAggregates } from '~/utils/adapters'
 import { imageUrlFromKey, thumbUrlFromKey } from '~/utils/format'
+import { parseLibraryLayout } from '~/utils/libraryLayout'
 import { analyzeImageLuminance, isLightLuminance } from '~/utils/luminance'
 
 interface SeriesBundle {
@@ -74,9 +75,8 @@ watch(
 
 const heroOnDarkCover = computed(() => theme.value === 'light' && coverIsLight.value === false)
 
-const seasons = computed<SeasonView[]>(() =>
-  (seriesResource.data.value?.seasons ?? []).map((s) => adapters.toSeasonView(s)),
-)
+const rawSeasons = computed(() => seriesResource.data.value?.seasons ?? [])
+const seasons = computed<SeasonView[]>(() => rawSeasons.value.map((s) => adapters.toSeasonView(s)))
 
 watch(
   seasons,
@@ -129,35 +129,9 @@ function selectSeason(id: string): void {
   activeSeasonId.value = id
 }
 
-const nextSeasonNumber = computed(() => {
-  const list = seriesResource.data.value?.seasons ?? []
-  return list.reduce((max, s) => Math.max(max, s.number), 0) + 1
-})
-
-const newSeasonOpen = ref(false)
-const creatingSeason = ref(false)
-const newSeasonError = ref<string | null>(null)
-
-function openNewSeason(): void {
-  newSeasonError.value = null
-  newSeasonOpen.value = true
-}
-
-async function submitNewSeason(payload: { number: number; title?: string }): Promise<void> {
-  creatingSeason.value = true
-  newSeasonError.value = null
-  try {
-    const created = await api.createSeason(seriesId.value, payload)
-    newSeasonOpen.value = false
-    await seriesResource.retry()
-    activeSeasonId.value = created.id
-  } catch (error: unknown) {
-    newSeasonError.value =
-      error instanceof ApiError ? error.message : t('library.createSeasonFailed')
-  } finally {
-    creatingSeason.value = false
-  }
-}
+const activeSeasonDto = computed(
+  () => rawSeasons.value.find((season) => season.id === activeSeasonId.value) ?? null,
+)
 
 const importOpen = ref(false)
 const importing = ref(false)
@@ -179,8 +153,8 @@ async function submitImport(url: string): Promise<void> {
     // hasn't surfaced it yet, fall back to the first season instead of leaving
     // an invalid id that renders an empty page until a manual refresh.
     const list = seriesResource.data.value?.seasons ?? []
-    const hasImported = list.some((s) => s.id === imported.id)
-    activeSeasonId.value = hasImported ? imported.id : (list[0]?.id ?? null)
+    const hasImported = list.some((s) => s.id === imported.seasonId)
+    activeSeasonId.value = hasImported ? imported.seasonId : (list[0]?.id ?? null)
   } catch (error: unknown) {
     importError.value = error instanceof ApiError ? error.message : t('library.importFailed')
   } finally {
@@ -188,77 +162,207 @@ async function submitImport(url: string): Promise<void> {
   }
 }
 
-const editSeasonOpen = ref(false)
-const savingSeason = ref(false)
-const deletingSeason = ref(false)
-const editSeasonError = ref<string | null>(null)
+// ── The anime itself ─────────────────────────────────────────────────────────
+const { toSeries } = useGalleryLink()
+const { value: layout, change: changeLayout } = useScreenSetting('library', parseLibraryLayout)
 
-function openEditSeason(): void {
-  editSeasonError.value = null
-  editSeasonOpen.value = true
+const editor = ref<{
+  edit: (
+    series: SeriesResponseDto,
+    coverUrl: string | null,
+    inside: { seasons: number; episodes: number; images: number },
+  ) => void
+} | null>(null)
+async function openEditSeries(): Promise<void> {
+  const bundle = seriesResource.data.value
+  if (!bundle) return
+  const facets = await api.gallerySeries().catch(() => null)
+  editor.value?.edit(bundle.series, bannerUrl.value, {
+    seasons: bundle.seasons.length,
+    episodes: aggregates.value.episodesCount,
+    images: facets?.series.find((s) => s.seriesId === seriesId.value)?.imagesCount ?? 0,
+  })
+}
+function onSeriesSaved(series: SeriesResponseDto): void {
+  const bundle = seriesResource.data.value
+  if (bundle) seriesResource.data.value = { ...bundle, series }
 }
 
-async function submitEditSeason(payload: { number: number; title: string | null }): Promise<void> {
-  if (!activeSeasonId.value) return
+function messageOf(error: unknown, fallback: string): string {
+  return error instanceof ApiError && error.message ? error.message : fallback
+}
+
+// ── Seasons ──────────────────────────────────────────────────────────────────
+const seasonOpen = ref(false)
+/** null: a new one. */
+const seasonTarget = ref<SeasonResponseDto | null>(null)
+const savingSeason = ref(false)
+const deletingSeason = ref(false)
+const seasonError = ref<string | null>(null)
+
+function openSeason(season: SeasonResponseDto | null): void {
+  seasonTarget.value = season
+  seasonError.value = null
+  seasonOpen.value = true
+}
+
+async function submitSeason(payload: UpdateSeasonDto & { number: number }): Promise<void> {
+  const season = seasonTarget.value
   savingSeason.value = true
-  editSeasonError.value = null
+  seasonError.value = null
   try {
-    await api.updateSeason(activeSeasonId.value, payload)
-    editSeasonOpen.value = false
-    await seriesResource.retry()
+    if (!season) {
+      const { number, title } = payload
+      const created = await api.createSeason(seriesId.value, { number, title: title ?? undefined })
+      activeSeasonId.value = created.id
+    } else {
+      await api.updateSeason(season.id, payload)
+      // The one that had the number gets the old one.
+      const other = rawSeasons.value.find((s) => s.id !== season.id && s.number === payload.number)
+      if (other && !payload.seriesId) await api.updateSeason(other.id, { number: season.number })
+    }
+    seasonOpen.value = false
+    await seriesResource.refresh()
   } catch (error: unknown) {
-    editSeasonError.value =
-      error instanceof ApiError ? error.message : t('library.updateSeasonFailed')
+    seasonError.value = messageOf(
+      error,
+      t(season ? 'library.updateSeasonFailed' : 'library.createSeasonFailed'),
+    )
   } finally {
     savingSeason.value = false
   }
 }
 
-async function deleteActiveSeason(): Promise<void> {
-  const id = activeSeasonId.value
-  if (!id) return
+async function deleteSeason(): Promise<void> {
+  const season = seasonTarget.value
+  if (!season) return
   deletingSeason.value = true
-  editSeasonError.value = null
+  seasonError.value = null
   try {
-    await api.deleteSeason(id)
-    editSeasonOpen.value = false
+    await api.deleteSeason(season.id)
+    seasonOpen.value = false
     activeSeasonId.value = null
-    await seriesResource.retry()
+    await seriesResource.refresh()
   } catch (error: unknown) {
-    if (error instanceof ApiError) {
-      editSeasonError.value = error.status === 409 ? t('library.seasonHasEpisodes') : error.message
-    } else {
-      editSeasonError.value = t('library.deleteSeasonFailed')
-    }
+    seasonError.value =
+      error instanceof ApiError && error.status === 409
+        ? t('library.seasonHasEpisodes')
+        : t('library.deleteSeasonFailed')
   } finally {
     deletingSeason.value = false
   }
 }
 
-const editEpisodeTarget = ref<EpisodeView | null>(null)
-const savingEpisode = ref(false)
-const editEpisodeError = ref<string | null>(null)
+// ── Episodes ─────────────────────────────────────────────────────────────────
+const { animeEditing } = useBackendFeatures()
+const episodes = computed(() => episodesResource.data.value ?? [])
 
-function openEditEpisode(episode: EpisodeView): void {
-  editEpisodeError.value = null
-  editEpisodeTarget.value = episode
+const episodeOpen = ref(false)
+/** null: new ones. */
+const episodeTarget = ref<EpisodeView | null>(null)
+const savingEpisode = ref(false)
+const deletingEpisode = ref(false)
+const episodeError = ref<string | null>(null)
+
+function openEpisodeForm(episode: EpisodeView | null): void {
+  episodeTarget.value = episode
+  episodeError.value = null
+  episodeOpen.value = true
 }
 
-async function submitEditEpisode(payload: { title: string | null }): Promise<void> {
-  const target = editEpisodeTarget.value
+async function changeEpisodes(job: () => Promise<unknown>, failed: string): Promise<void> {
+  episodeError.value = null
+  try {
+    await job()
+    episodeOpen.value = false
+  } catch (error: unknown) {
+    episodeError.value = messageOf(error, failed)
+  }
+  await episodesResource.refresh()
+}
+async function submitEpisode(payload: { number: number; title: string | null }): Promise<void> {
+  const target = episodeTarget.value
   if (!target) return
   savingEpisode.value = true
-  editEpisodeError.value = null
-  try {
-    await api.updateEpisode(target.id, { title: payload.title })
-    editEpisodeTarget.value = null
-    await episodesResource.retry()
-  } catch (error: unknown) {
-    editEpisodeError.value =
-      error instanceof ApiError ? error.message : t('library.updateEpisodeFailed')
-  } finally {
-    savingEpisode.value = false
-  }
+  await changeEpisodes(async () => {
+    await api.updateEpisode(target.id, payload)
+    const other = episodes.value.find((e) => e.id !== target.id && e.number === payload.number)
+    if (other) await api.updateEpisode(other.id, { number: target.number })
+  }, t('library.updateEpisodeFailed'))
+  savingEpisode.value = false
+}
+async function createEpisodes(numbers: number[], title: string | null): Promise<void> {
+  const season = activeSeasonId.value
+  if (!season) return
+  savingEpisode.value = true
+  await changeEpisodes(async () => {
+    for (const number of numbers) {
+      await api.createEpisode(season, { number, title: title ?? undefined })
+    }
+  }, t('library.createEpisodesFailed'))
+  savingEpisode.value = false
+}
+async function deleteEpisode(): Promise<void> {
+  const target = episodeTarget.value
+  if (!target) return
+  deletingEpisode.value = true
+  await changeEpisodes(() => api.deleteEpisode(target.id), t('library.deleteFailed'))
+  deletingEpisode.value = false
+}
+
+// Several at once, in the table.
+const selection = useSelection('episodes-selection')
+const { running, run } = useBatch(selection)
+const selectedEpisodes = computed(() =>
+  episodes.value.filter((episode) => selection.selected.value.has(episode.id)),
+)
+const selectedImages = computed(() =>
+  selectedEpisodes.value.reduce((sum, episode) => sum + episode.imagesCount, 0),
+)
+const batchMode = ref<'renumber' | 'move' | null>(null)
+const deleteOpen = ref(false)
+
+function onSelect(id: string, mods: { shift: boolean; meta: boolean }): void {
+  if (mods.shift) {
+    selection.selectRange(
+      id,
+      episodes.value.map((e) => e.id),
+    )
+  } else selection.toggle(id)
+}
+function onSelectAll(on = true): void {
+  if (on) selection.selectAll(episodes.value.map((e) => e.id))
+  else selection.clear()
+}
+watch([activeSeasonId, () => layout.value.episodesView], () => selection.clear())
+onUnmounted(() => selection.clear())
+
+async function onRenumber(numbers: Map<string, number>): Promise<void> {
+  await run(
+    [...numbers.keys()],
+    (id) => api.updateEpisode(id, { number: numbers.get(id)! }),
+    (n) => t('library.episodesRenumbered', { n }),
+  )
+  batchMode.value = null
+  await episodesResource.refresh()
+}
+async function onMove(seasonId: string): Promise<void> {
+  await run(
+    selectedEpisodes.value.map((e) => e.id),
+    (id) => api.updateEpisode(id, { seasonId }),
+    (n) => t('library.episodesMoved', { n }),
+  )
+  batchMode.value = null
+  await episodesResource.refresh()
+}
+async function onDeleteSelected(): Promise<void> {
+  await run(
+    selectedEpisodes.value.map((e) => e.id),
+    (id) => api.deleteEpisode(id),
+    (n) => t('library.episodesDeleted', { n }),
+  )
+  deleteOpen.value = false
+  await episodesResource.refresh()
 }
 
 function episodeQueryLabel(episode: EpisodeView): string {
@@ -324,6 +428,24 @@ useSeoMeta({
             <span>{{ anime.title.toUpperCase() }}</span>
           </nav>
 
+          <div class="hero__actions">
+            <LButton
+              variant="secondary"
+              size="sm"
+              icon="grid"
+              @click="navigateTo(toSeries({ id: seriesId, title: anime.title }))"
+              >{{ t('tagEdit.toImages') }}</LButton
+            >
+            <LButton
+              v-if="canManageAnime"
+              variant="secondary"
+              size="sm"
+              icon="edit"
+              @click="openEditSeries"
+              >{{ t('library.editSeries') }}</LButton
+            >
+          </div>
+
           <div class="hero__info">
             <div v-if="anime.titleSecondary" class="hero__copyright mono">
               {{ anime.titleSecondary }}
@@ -376,7 +498,7 @@ useSeoMeta({
               size="sm"
               icon="plus"
               class="tabs__new"
-              @click="openNewSeason"
+              @click="openSeason(null)"
             >
               {{ t('library.newSeason') }}
             </LButton>
@@ -397,11 +519,37 @@ useSeoMeta({
             :season="activeSeason"
             :images-count="seasonImagesCount"
             :editable="canManageAnime"
-            @edit="openEditSeason"
+            @edit="openSeason(activeSeasonDto)"
           />
 
+          <p v-if="!seasons.length" class="none">{{ t('library.noSeasons') }}</p>
+
+          <div v-if="activeSeason" class="epbar">
+            <LButton
+              v-if="canManageAnime"
+              variant="outline"
+              size="sm"
+              icon="plus"
+              @click="openEpisodeForm(null)"
+              >{{ t('library.addEpisodes') }}</LButton
+            >
+            <span class="tabs__spacer" />
+            <LSegmented
+              :model-value="layout.episodesView"
+              :options="[
+                { value: 'cards', icon: 'grid', label: t('library.viewCards') },
+                { value: 'table', icon: 'list', label: t('library.viewTable') },
+              ]"
+              :label="t('gallery.view')"
+              @update:model-value="changeLayout({ episodesView: $event })"
+            />
+          </div>
+
           <LAsyncState
-            :status="episodesResource.status.value"
+            v-if="activeSeason"
+            :status="
+              episodesResource.status.value === 'empty' ? 'success' : episodesResource.status.value
+            "
             :error="episodesResource.error.value"
             @retry="episodesResource.retry"
           >
@@ -411,15 +559,28 @@ useSeoMeta({
               </div>
             </template>
 
-            <div class="episodes">
+            <EpisodesTable
+              v-if="layout.episodesView === 'table'"
+              :episodes="episodes"
+              :selected-ids="selection.selected.value"
+              :editable="canManageAnime"
+              @open="
+                $event.isEmpty && canManageAnime ? openEpisodeForm($event) : openEpisode($event)
+              "
+              @edit="openEpisodeForm"
+              @select="onSelect"
+              @select-all="onSelectAll"
+            />
+            <p v-else-if="!episodes.length" class="none">{{ t('library.noEpisodes') }}</p>
+            <div v-else class="episodes">
               <EpisodeCard
-                v-for="episode in episodesResource.data.value ?? []"
+                v-for="episode in episodes"
                 :key="episode.id"
                 v-reveal
                 :episode="episode"
                 :editable="canManageAnime"
                 @select="openEpisode"
-                @edit="openEditEpisode"
+                @edit="openEpisodeForm"
               />
             </div>
           </LAsyncState>
@@ -427,14 +588,6 @@ useSeoMeta({
       </template>
     </LAsyncState>
 
-    <NewSeasonModal
-      :open="newSeasonOpen"
-      :default-number="nextSeasonNumber"
-      :saving="creatingSeason"
-      :error="newSeasonError"
-      @submit="submitNewSeason"
-      @close="newSeasonOpen = false"
-    />
     <ImportShikimoriModal
       :open="importOpen"
       :title="t('library.importSeasonTitle')"
@@ -443,24 +596,87 @@ useSeoMeta({
       @submit="submitImport"
       @close="importOpen = false"
     />
+    <SeriesEditor
+      ref="editor"
+      @saved="onSeriesSaved"
+      @deleted="navigateTo(localePath('/library'))"
+    />
     <SeasonEditModal
-      :open="editSeasonOpen"
-      :season="activeSeason"
+      :open="seasonOpen"
+      :season="seasonTarget"
+      :siblings="rawSeasons"
+      :episodes-count="episodes.length"
+      :images-count="seasonImagesCount"
       :saving="savingSeason"
       :deleting="deletingSeason"
-      :error="editSeasonError"
-      @submit="submitEditSeason"
-      @delete="deleteActiveSeason"
-      @close="editSeasonOpen = false"
+      :error="seasonError"
+      @submit="submitSeason"
+      @delete="deleteSeason"
+      @close="seasonOpen = false"
     />
     <EpisodeEditModal
-      :open="!!editEpisodeTarget"
-      :episode="editEpisodeTarget"
+      :open="episodeOpen"
+      :episode="episodeTarget"
+      :siblings="episodes"
       :saving="savingEpisode"
-      :error="editEpisodeError"
-      @submit="submitEditEpisode"
-      @close="editEpisodeTarget = null"
+      :deleting="deletingEpisode"
+      :error="episodeError"
+      @submit="submitEpisode"
+      @create="createEpisodes"
+      @delete="deleteEpisode"
+      @close="episodeOpen = false"
     />
+    <EpisodesBatchModal
+      :mode="batchMode"
+      :selected="selectedEpisodes"
+      :siblings="episodes"
+      :series-id="seriesId"
+      :season-id="activeSeasonId"
+      :saving="running"
+      @renumber="onRenumber"
+      @move="onMove"
+      @close="batchMode = null"
+    />
+    <LConfirm
+      :open="deleteOpen"
+      :title="
+        t('library.deleteEpisodesTitle', { n: selectedEpisodes.length }, selectedEpisodes.length)
+      "
+      :body="
+        selectedImages ? t('library.imagesStay', { n: selectedImages }, selectedImages) : undefined
+      "
+      :confirm-label="t('common.delete')"
+      danger
+      :loading="running"
+      @confirm="onDeleteSelected"
+      @cancel="deleteOpen = false"
+    />
+    <LSelectionBar
+      v-if="canManageAnime"
+      fixed
+      :count="selection.count.value"
+      :total="episodes.length"
+      @select-all="onSelectAll()"
+      @clear="selection.clear()"
+    >
+      <LSelectionAction
+        icon="sort"
+        :label="t('library.renumber')"
+        @click="batchMode = 'renumber'"
+      />
+      <LSelectionAction
+        v-if="animeEditing"
+        icon="arrowR"
+        :label="t('library.move')"
+        @click="batchMode = 'move'"
+      />
+      <LSelectionAction
+        icon="trash"
+        danger
+        :label="t('selection.delete')"
+        @click="deleteOpen = true"
+      />
+    </LSelectionBar>
   </div>
 </template>
 
@@ -529,6 +745,9 @@ useSeoMeta({
   position: absolute;
   top: 18px;
   left: 22px;
+  /* Up to the buttons. */
+  right: 380px;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -536,11 +755,37 @@ useSeoMeta({
   letter-spacing: 0.8px;
   color: var(--color-text2);
 }
+.hero__crumb > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hero__crumb > :not(:last-child) {
+  flex-shrink: 0;
+}
 .hero__crumb-link {
   color: var(--color-muted);
 }
 .hero__crumb-link:hover {
   color: var(--color-text2);
+}
+.hero__actions {
+  position: absolute;
+  top: 14px;
+  right: 22px;
+  z-index: 1;
+  display: flex;
+  gap: var(--space-2);
+}
+.epbar {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+.none {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--color-muted);
 }
 .hero__info {
   position: absolute;
@@ -657,6 +902,14 @@ useSeoMeta({
 @media (max-width: 768px) {
   .hero {
     height: 280px;
+  }
+  .hero__crumb {
+    right: 20px;
+  }
+  .hero__actions {
+    top: 44px;
+    right: auto;
+    left: 20px;
   }
   .hero__title {
     font-size: 36px;

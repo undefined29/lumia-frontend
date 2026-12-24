@@ -24,4 +24,12 @@ export interface CreateSeasonDto {
 export interface UpdateSeasonDto {
   number?: number
   title?: string | null
+  status?: SeasonStatus | null
+  episodesCount?: number | null
+  airedOn?: string | null
+  releasedOn?: string | null
+  /** null: Shikimori no longer updates the season. */
+  shikimoriId?: null
+  /** Moves the season to another anime. */
+  seriesId?: string
 }

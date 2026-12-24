@@ -17,4 +17,6 @@ export interface CreateEpisodeDto {
 export interface UpdateEpisodeDto {
   number?: number
   title?: string | null
+  /** Moves the episode, with its images, to another season. */
+  seasonId?: string
 }

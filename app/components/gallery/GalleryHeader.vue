@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import type { ImageSortType, ImageSortDirection } from '~/types/image'
 import { useUpload } from '~/composables/useUpload'
 import { formatCount } from '~/utils/format'
-import type { GalleryLayout } from '~/stores/galleryLayout'
+import type { GalleryLayout } from '~/utils/galleryLayout'
 
 const props = defineProps<{
   count: number

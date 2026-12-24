@@ -13,6 +13,9 @@ export function useGalleryLink() {
       query: { characterTag: character.tagName, characterLabel: character.displayName },
     }
   }
+  function toSeries(series: { id: string; title: string }): RouteLocationRaw {
+    return { path: localePath('/'), query: { seriesId: series.id, seriesTitle: series.title } }
+  }
 
-  return { toTag, toCharacter }
+  return { toTag, toCharacter, toSeries }
 }

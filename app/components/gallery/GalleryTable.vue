@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import type { ImageView } from '~/types/view'
 import type { ImageSortDirection, ImageSortType } from '~/types/image'
-import type { GalleryLayout, TableColumn } from '~/stores/galleryLayout'
+import type { GalleryLayout, TableColumn } from '~/utils/galleryLayout'
 import type { ViewportRect } from '~/composables/useMarqueeSelection'
 import { episodeLabel, formatBytes, formatDate, formatDateTime, padId } from '~/utils/format'
 import { formatTimecode } from '~/utils/timecode'

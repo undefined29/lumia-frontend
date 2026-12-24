@@ -112,9 +112,13 @@ function onSave(): void {
       </button>
     </header>
 
-    <CharacterAvatarPicker
+    <!-- The crop is the middle of the image: with several characters in it, often someone else. -->
+    <ImagePicker
       v-if="picking && character"
-      :tag-name="character.tagName"
+      :query="{ tags: [character.tagName] }"
+      :narrowed="{ tags: [character.tagName, 'solo'] }"
+      :narrow-label="t('charEdit.soloOnly')"
+      :pick-label="t('charEdit.pickAvatar')"
       :current-id="avatar?.imageId ?? character.coverImageId"
       @pick="onPick"
     />

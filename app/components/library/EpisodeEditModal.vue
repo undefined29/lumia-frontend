@@ -1,163 +1,140 @@
 <script setup lang="ts">
-import { ref, watch, computed, nextTick } from 'vue'
+import { ref, watch, computed } from 'vue'
 import type { EpisodeView } from '~/types/view'
 
 const props = withDefaults(
   defineProps<{
     open: boolean
+    /** null to add new ones. */
     episode: EpisodeView | null
+    /** All episodes of the season. */
+    siblings: EpisodeView[]
     saving?: boolean
+    deleting?: boolean
     error?: string | null
   }>(),
-  { saving: false, error: null },
+  { saving: false, deleting: false, error: null },
 )
-
 const emit = defineEmits<{
-  submit: [payload: { title: string | null }]
+  submit: [payload: { number: number; title: string | null }]
+  /** New episodes with these numbers; a title only when it is one. */
+  create: [numbers: number[], title: string | null]
+  delete: []
   close: []
 }>()
 
 const { t } = useI18n()
 
+const MAX_NEW = 100
+const number = ref<number | ''>(1)
+const count = ref<number | ''>(1)
 const title = ref('')
-const titleInput = ref<HTMLInputElement | null>(null)
-
-const numberLabel = computed(() =>
-  props.episode ? `E${String(props.episode.number).padStart(2, '0')}` : '',
-)
 
 watch(
   () => props.open,
-  async (open) => {
-    if (!open || !props.episode) return
-    title.value = props.episode.title ?? ''
-    await nextTick()
-    titleInput.value?.focus()
-    titleInput.value?.select()
+  (open) => {
+    if (!open) return
+    number.value = props.episode?.number ?? Math.max(0, ...props.siblings.map((e) => e.number)) + 1
+    title.value = props.episode?.ownTitle ?? ''
+    count.value = 1
   },
 )
 
-function onSubmit(): void {
-  if (props.saving) return
-  const trimmed = title.value.trim()
-  emit('submit', { title: trimmed || null })
+const taken = computed(
+  () => new Set(props.siblings.filter((e) => e.id !== props.episode?.id).map((e) => e.number)),
+)
+const wanted = computed(() =>
+  Array.from({ length: Number(count.value) || 0 }, (_, i) => Number(number.value) + i),
+)
+// What is there already is left alone.
+const missing = computed(() => wanted.value.filter((n) => !taken.value.has(n)))
+const canSubmit = computed(
+  () =>
+    Number.isInteger(number.value) &&
+    Number(number.value) >= 1 &&
+    (props.episode
+      ? true
+      : Number(count.value) >= 1 && Number(count.value) <= MAX_NEW && missing.value.length > 0),
+)
+const hint = computed(() => {
+  if (props.episode) {
+    return taken.value.has(Number(number.value)) ? t('library.numberSwap') : undefined
+  }
+  const skipped = wanted.value.length - missing.value.length
+  return skipped ? t('library.episodesSkipped', { n: skipped }) : undefined
+})
+
+function submit(): void {
+  const name = title.value.trim() || null
+  if (props.episode) emit('submit', { number: Number(number.value), title: name })
+  else emit('create', missing.value, count.value === 1 ? name : null)
 }
+
+const deleteQuestion = computed(() => {
+  const n = props.episode?.imagesCount ?? 0
+  return [t('library.deleteEpisodeQuestion'), n ? t('library.imagesStay', { n }, n) : '']
+    .filter(Boolean)
+    .join(' ')
+})
 </script>
 
 <template>
-  <LModal
+  <LFormModal
     :open="open"
-    :max-width="460"
-    labelled-by="edit-episode-title"
+    :title="episode ? t('library.editEpisode') : t('library.newEpisodes')"
+    :submit-label="episode ? t('common.save') : t('common.add')"
+    :submit-icon="episode ? 'check' : 'plus'"
+    :can-submit="canSubmit"
+    :saving="saving"
+    :error="error"
+    :delete-label="episode ? t('library.deleteEpisode') : undefined"
+    :delete-question="deleteQuestion"
+    :deleting="deleting"
+    @submit="submit"
+    @delete="emit('delete')"
     @close="emit('close')"
-    @submit="onSubmit"
   >
-    <header class="ee__header">
-      <h2 id="edit-episode-title" class="ee__title">
-        {{ t('library.editEpisode') }}
-        <span v-if="numberLabel" class="ee__num mono">{{ numberLabel }}</span>
-      </h2>
-      <button type="button" class="ee__icon" :aria-label="t('common.close')" @click="emit('close')">
-        <LIcon name="x" :size="18" :stroke="2" />
-      </button>
-    </header>
-
-    <div class="ee__body">
-      <LField :label="t('library.episodeTitleLabel')">
+    <div class="frow">
+      <LField :label="episode ? t('library.seasonNumber') : t('library.fromNumber')">
         <input
-          ref="titleInput"
-          v-model="title"
-          type="text"
-          class="ee__input"
-          :placeholder="t('library.episodeTitlePlaceholder')"
-          :disabled="saving"
+          v-model.number="number"
+          type="number"
+          min="1"
+          name="number"
+          class="finput"
+          :aria-label="episode ? t('library.seasonNumber') : t('library.fromNumber')"
         />
       </LField>
-      <p v-if="error" class="ee__error" role="alert">{{ error }}</p>
+      <LField v-if="!episode" :label="t('library.howMany')">
+        <input
+          v-model.number="count"
+          type="number"
+          min="1"
+          :max="MAX_NEW"
+          name="count"
+          class="finput"
+          :aria-label="t('library.howMany')"
+        />
+      </LField>
     </div>
-
-    <footer class="ee__footer">
-      <span class="ee__footer-spacer" />
-      <LButton variant="ghost" :disabled="saving" @click="emit('close')">
-        {{ t('common.cancel') }}
-      </LButton>
-      <LButton variant="primary" icon="check" :loading="saving" @click="onSubmit">
-        {{ t('common.save') }}
-      </LButton>
-    </footer>
-  </LModal>
+    <p v-if="hint" class="eem__hint">{{ hint }}</p>
+    <LField v-if="episode || count === 1" :label="t('library.episodeTitleLabel')">
+      <input
+        v-model="title"
+        class="finput"
+        name="title"
+        maxlength="255"
+        :placeholder="t('library.episodeTitlePlaceholder')"
+        :aria-label="t('library.episodeTitleLabel')"
+      />
+    </LField>
+  </LFormModal>
 </template>
 
 <style scoped>
-.ee__header {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--color-border);
-}
-.ee__title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.2px;
-}
-.ee__num {
-  font-size: 11px;
-  color: var(--color-muted);
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface2);
-}
-.ee__icon {
-  margin-left: auto;
-  display: inline-flex;
-  padding: 8px;
-  border-radius: var(--radius-s);
-  color: var(--color-muted);
-}
-.ee__icon:hover {
-  background: var(--color-surface2);
-  color: var(--color-text);
-}
-.ee__body {
-  padding: 20px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.ee__input {
-  width: 100%;
-  height: 40px;
-  padding: 0 12px;
-  background: var(--color-surface2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-m);
-  font-size: 13px;
-  color: var(--color-text);
-  outline: none;
-  transition:
-    background var(--dur-fast),
-    border-color var(--dur-fast);
-}
-.ee__input:focus {
-  background: var(--color-surface3);
-  border-color: var(--color-border-hi);
-}
-.ee__error {
+.eem__hint {
   font-size: 12px;
-  color: var(--color-err);
-}
-.ee__footer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 22px;
-  border-top: 1px solid var(--color-border);
-}
-.ee__footer-spacer {
-  flex: 1;
+  line-height: 1.45;
+  color: var(--color-muted);
 }
 </style>

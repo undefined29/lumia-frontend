@@ -1,35 +1,47 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { AvatarChoice, ImageView } from '~/types/view'
+import type { GalleryQuery } from '~/types/image'
 import { useInfiniteList } from '~/composables/useInfiniteList'
 
-// The images with the character's tag, cropped the way an avatar will be.
+// Images to choose one from, cropped the way it will be.
 
-const props = defineProps<{ tagName: string; currentId: string | null }>()
+const props = withDefaults(
+  defineProps<{
+    query: GalleryQuery
+    /** What is left with the switch above the images. */
+    narrowed: GalleryQuery
+    narrowLabel: string
+    /** The switch is on at first. */
+    narrow?: boolean
+    pickLabel: string
+    currentId: string | null
+    /** Width to height of an item. */
+    aspect?: number
+  }>(),
+  { narrow: false, aspect: 1 },
+)
 const emit = defineEmits<{ pick: [AvatarChoice] }>()
 
 const PAGE_SIZE = 60
-const SOLO_TAG = 'solo'
 
-const { t } = useI18n()
 const { api } = useApi()
 const { toImageView } = useAdapters()
 
-// The crop is the middle of the image: with several characters in it, often someone else.
-const soloOnly = ref(false)
+const narrowOn = ref(props.narrow)
 
 const list = useInfiniteList<ImageView>({
   limit: PAGE_SIZE,
   getId: (image) => image.id,
   fetchPage: async ({ lastSeenId, limit }) => {
     const { images } = await api.gallery({
-      tags: soloOnly.value ? [props.tagName, SOLO_TAG] : [props.tagName],
+      ...(narrowOn.value ? props.narrowed : props.query),
       limit,
       ...(lastSeenId ? { lastSeenId } : {}),
     })
     return { items: images.map((image) => toImageView(image)) }
   },
-  watch: [soloOnly],
+  watch: [narrowOn],
 })
 
 const scroller = ref<HTMLElement | null>(null)
@@ -47,17 +59,17 @@ useLoadMore(
     <button
       type="button"
       class="avp__solo"
-      :class="{ 'avp__solo--on': soloOnly }"
-      :aria-pressed="soloOnly"
-      @click="soloOnly = !soloOnly"
+      :class="{ 'avp__solo--on': narrowOn }"
+      :aria-pressed="narrowOn"
+      @click="narrowOn = !narrowOn"
     >
-      <LIcon v-if="soloOnly" name="check" :size="12" :stroke="2.5" />
-      {{ t('charEdit.soloOnly') }}
+      <LIcon v-if="narrowOn" name="check" :size="12" :stroke="2.5" />
+      {{ narrowLabel }}
     </button>
 
     <div ref="scroller" class="avp__scroll">
       <LAsyncState :status="list.status.value" :error="list.error.value" @retry="list.retry()">
-        <div class="avp__grid">
+        <div class="avp__grid" :style="{ '--item': aspect > 1 ? '148px' : '104px' }">
           <button
             v-for="image in list.items.value"
             :key="image.id"
@@ -65,7 +77,8 @@ useLoadMore(
             class="avp__item"
             :class="{ 'avp__item--current': image.id === currentId }"
             :aria-pressed="image.id === currentId"
-            :aria-label="t('charEdit.pickAvatar')"
+            :aria-label="pickLabel"
+            :style="{ aspectRatio: String(aspect) }"
             @click="emit('pick', { imageId: image.id, url: image.thumbUrl })"
           >
             <LImage
@@ -73,7 +86,7 @@ useLoadMore(
               :hue="image.hue"
               alt=""
               variant="avatar"
-              :aspect-ratio="1"
+              :aspect-ratio="aspect"
             />
           </button>
         </div>
@@ -124,13 +137,12 @@ useLoadMore(
 }
 .avp__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--item), 1fr));
   gap: 8px;
   padding: 3px;
 }
 .avp__item {
   padding: 0;
-  aspect-ratio: 1;
   border-radius: var(--radius-m);
   overflow: hidden;
   outline: 2px solid transparent;

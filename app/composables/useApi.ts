@@ -84,6 +84,9 @@ export interface SseOptions {
   onClose?: () => void
 }
 
+/** The most that the server gives at once. */
+const SERIES_PAGE = 50
+
 export function useApi() {
   const config = useRuntimeConfig()
   const userStore = useUserStore()
@@ -307,16 +310,33 @@ export function useApi() {
 
     listSeries: (query: SeriesListQuery = {}) =>
       $apiFetch<SeriesResponseDto[]>('/anime/series', { query }),
+    listAllSeries: async (): Promise<SeriesResponseDto[]> => {
+      const all: SeriesResponseDto[] = []
+      for (;;) {
+        const page = await $apiFetch<SeriesResponseDto[]>('/anime/series', {
+          query: { limit: SERIES_PAGE, lastSeenId: all.at(-1)?.id },
+        })
+        all.push(...page)
+        if (page.length < SERIES_PAGE) return all
+      }
+    },
     getSeries: (id: string) =>
       $apiFetch<SeriesResponseDto & { seasons: SeasonResponseDto[] }>(`/anime/series/${id}`),
     createSeries: (body: CreateSeriesDto) =>
       $apiFetch<SeriesResponseDto>('/anime/series', { method: 'POST', body }),
     updateSeries: (id: string, body: UpdateSeriesDto) =>
       $apiFetch<SeriesResponseDto>(`/anime/series/${id}`, { method: 'PATCH', body }),
+    /** With its seasons and episodes; an older backend refuses while there are any (409). */
     deleteSeries: (id: string) =>
-      $apiFetch<{ ok: boolean }>(`/anime/series/${id}`, { method: 'DELETE' }),
+      $apiFetch<{ ok: boolean }>(`/anime/series/${id}`, {
+        method: 'DELETE',
+        query: { withContents: true },
+      }),
     importSeries: (url: string) =>
-      $apiFetch<SeriesResponseDto>('/anime/series/import', { method: 'POST', body: { url } }),
+      $apiFetch<{ seriesId: string; seasonId: string }>('/anime/series/import', {
+        method: 'POST',
+        body: { url },
+      }),
 
     listSeasons: (seriesId: string) =>
       $apiFetch<SeasonResponseDto[]>(`/anime/series/${seriesId}/seasons`),
@@ -325,14 +345,17 @@ export function useApi() {
     createSeason: (seriesId: string, body: CreateSeasonDto) =>
       $apiFetch<SeasonResponseDto>(`/anime/series/${seriesId}/seasons`, { method: 'POST', body }),
     importSeason: (seriesId: string, url: string) =>
-      $apiFetch<SeasonResponseDto>(`/anime/series/${seriesId}/seasons/import`, {
+      $apiFetch<{ seasonId: string }>(`/anime/series/${seriesId}/seasons/import`, {
         method: 'POST',
         body: { url },
       }),
     updateSeason: (id: string, body: UpdateSeasonDto) =>
       $apiFetch<SeasonResponseDto>(`/anime/seasons/${id}`, { method: 'PATCH', body }),
     deleteSeason: (id: string) =>
-      $apiFetch<{ ok: boolean }>(`/anime/seasons/${id}`, { method: 'DELETE' }),
+      $apiFetch<{ ok: boolean }>(`/anime/seasons/${id}`, {
+        method: 'DELETE',
+        query: { withContents: true },
+      }),
 
     listEpisodes: (seasonId: string) =>
       $apiFetch<EpisodeResponseDto[]>(`/anime/seasons/${seasonId}/episodes`),

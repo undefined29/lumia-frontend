@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import type { ImageView } from '~/types/view'
 import type { TagCategory } from '~/types/tag'
-import type { LabelMode } from '~/stores/galleryLayout'
+import type { LabelMode } from '~/utils/galleryLayout'
 import { episodeLabel } from '~/utils/format'
 import { useReducedMotion } from '~/composables/useReducedMotion'
 import { useHearts } from '~/composables/useHearts'

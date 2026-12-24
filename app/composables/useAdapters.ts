@@ -12,7 +12,7 @@ import {
 export function useAdapters() {
   const config = useRuntimeConfig()
   const userStore = useUserStore()
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
 
   const ctx = (): AdapterContext => ({
     baseCdnUrl: config.public.baseCdnUrl as string,
@@ -23,8 +23,14 @@ export function useAdapters() {
 
   return {
     toAnimeView: (...[series]: Parameters<typeof toAnimeView>) => toAnimeView(series, ctx()),
-    toSeasonView,
-    toEpisodeView,
+    toSeasonView: (...args: Parameters<typeof toSeasonView>) => {
+      const view = toSeasonView(...args)
+      return { ...view, title: view.ownTitle || t('library.seasonNumbered', { n: view.number }) }
+    },
+    toEpisodeView: (...args: Parameters<typeof toEpisodeView>) => {
+      const view = toEpisodeView(...args)
+      return { ...view, title: view.ownTitle || t('library.episodeNumbered', { n: view.number }) }
+    },
     toCharacterView: (...[char, tag]: Parameters<typeof toCharacterView>) =>
       toCharacterView(char, tag ?? null, ctx()),
     toImageView: (...[img]: Parameters<typeof toImageView>) => toImageView(img, ctx()),

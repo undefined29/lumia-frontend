@@ -1,5 +1,3 @@
-import { defineStore } from 'pinia'
-
 export const GALLERY_VIEWS = ['masonry', 'uniform', 'table'] as const
 export type GalleryView = (typeof GALLERY_VIEWS)[number]
 
@@ -55,16 +53,13 @@ export const LAYOUT_LIMITS = {
   rowHeight: { min: 40, max: 160 },
 } as const
 
-/** A phone needs other sizes than a computer: each kind of screen has its own layout. */
-export const SCREEN_KINDS = ['desktop', 'mobile'] as const
-export type ScreenKind = (typeof SCREEN_KINDS)[number]
-
-const STORAGE_KEY = 'lumia_gallery_layout'
-
-function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
+export function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
   return allowed.find((item) => item === value)
 }
-function within(value: unknown, { min, max }: { min: number; max: number }): number | undefined {
+export function within(
+  value: unknown,
+  { min, max }: { min: number; max: number },
+): number | undefined {
   return typeof value === 'number' && value >= min && value <= max ? value : undefined
 }
 
@@ -84,58 +79,3 @@ export function parseLayout(raw: unknown): GalleryLayout {
       : [...DEFAULT_LAYOUT.columns],
   }
 }
-
-function isDefault(layout: GalleryLayout): boolean {
-  return JSON.stringify(layout) === JSON.stringify(parseLayout(null))
-}
-
-export const useGalleryLayoutStore = defineStore('galleryLayout', {
-  state: () => ({
-    desktop: parseLayout(null),
-    mobile: parseLayout(null),
-    /** Changed here, and not in the user's account yet. See useLayoutSync. */
-    unsaved: [] as ScreenKind[],
-    initialized: false,
-  }),
-
-  actions: {
-    init() {
-      if (this.initialized || !import.meta.client) return
-      this.initialized = true
-      try {
-        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<
-          string,
-          unknown
-        >
-        this.desktop = parseLayout(stored.desktop)
-        this.mobile = parseLayout(stored.mobile)
-        // From before accounts kept it: what was changed here should get there.
-        const { unsaved } = stored
-        this.unsaved = SCREEN_KINDS.filter((kind) =>
-          Array.isArray(unsaved) ? unsaved.includes(kind) : !isDefault(this[kind]),
-        )
-      } catch {
-        // Not our JSON: the defaults stay.
-      }
-    },
-
-    change(kind: ScreenKind, changes: Partial<GalleryLayout>) {
-      this[kind] = { ...this[kind], ...changes }
-      if (!this.unsaved.includes(kind)) this.unsaved = [...this.unsaved, kind]
-      this.store()
-    },
-
-    /** The layout that the account has; null for the default. */
-    adopt(kind: ScreenKind, raw: unknown) {
-      this[kind] = parseLayout(raw)
-      this.unsaved = this.unsaved.filter((other) => other !== kind)
-      this.store()
-    },
-
-    store() {
-      if (!import.meta.client) return
-      const { desktop, mobile, unsaved } = this
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ desktop, mobile, unsaved }))
-    },
-  },
-})

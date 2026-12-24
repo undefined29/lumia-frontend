@@ -1,4 +1,4 @@
-import type { GalleryLayout } from '~/stores/galleryLayout'
+import type { GalleryLayout } from '~/utils/galleryLayout'
 
 /** Narrower columns than this are not offered. */
 const MIN_COLUMN = 104

@@ -45,17 +45,20 @@ const { t } = useI18n()
 </template>
 
 <style scoped>
+/* Centred with margins: "left: 50%" would leave it only half of the width to fit in. */
 .selbar {
   position: fixed;
   bottom: 22px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin-inline: auto;
   z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
-  border-radius: var(--radius-pill);
+  border-radius: 26px;
   background: var(--glass-bg);
   backdrop-filter: blur(16px);
   border: 1px solid var(--color-border-hi);
@@ -138,7 +141,7 @@ const { t } = useI18n()
 .select-bar-enter-from,
 .select-bar-leave-to {
   opacity: 0;
-  transform: translateX(-50%) translateY(12px);
+  transform: translateY(12px);
 }
 
 @media (max-width: 768px) {

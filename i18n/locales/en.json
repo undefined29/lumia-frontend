@@ -376,7 +376,9 @@
     "usedInSub": "changes apply everywhere",
     "toImages": "Show the images",
     "takeOff": "Remove from image",
-    "deleteQuestion": "Delete the tag “{name}” from all images?"
+    "deleteQuestion": "Delete the tag “{name}” from all images?",
+    "deleteCharacter": "Its character is deleted with it.",
+    "deleteNote": "This can't be undone. The neural network may set such a tag again on new images."
   },
   "colorPicker": {
     "shade": "Saturation and brightness",
@@ -558,7 +560,9 @@
     "markScreenshot": "These are screenshots",
     "markedFanart": "Marked as fan art: {n}",
     "markedScreenshot": "Marked as screenshots: {n}",
-    "imagesDeleted": "Images deleted: {n}"
+    "imagesDeleted": "Images deleted: {n}",
+    "tagsDeleted": "Tags deleted: {n}",
+    "deleteTagsTitle": "Delete {n} tags from all images? | Delete {n} tag from all images? | Delete {n} tags from all images?"
   },
   "download": {
     "progress": "Downloading {done} of {total} · {size}",
@@ -573,5 +577,18 @@
     "rateLimited": "Too many requests. Please slow down and try again in a moment.",
     "saveFailed": "Couldn't save. Please try again.",
     "loadFailed": "Couldn't load. Please try again."
+  },
+  "retag": {
+    "title": "Detect tags again",
+    "add": "Add missing tags",
+    "addHint": "Everything already there stays. The neural network only adds what is new.",
+    "replace": "Replace all",
+    "replaceHint": "Tags the neural network does not find are removed, including those set by hand. Artist tags stay.",
+    "start": "Detect",
+    "progress": "Detecting tags: {n} of {total}",
+    "done": "Images with newly detected tags: {n}",
+    "failed": "The neural network failed on {n} of {total} images. Their tags have not changed.",
+    "notStarted": "Couldn't start detecting tags. Please try again.",
+    "lost": "Lost the connection. Detection goes on; refresh the gallery later."
   }
 }

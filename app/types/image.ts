@@ -170,3 +170,12 @@ export interface ImageStatusEvent {
   errorMessage?: string | null
   progress?: number
 }
+
+/** Detecting tags anew: only add what is missing, or also remove what is not found any more. */
+export type RetagMode = 'add' | 'replace'
+
+/** Image ids. What is in neither list is done. */
+export interface RetagStatusDto {
+  pending: string[]
+  failed: string[]
+}

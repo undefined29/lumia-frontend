@@ -90,6 +90,7 @@ onUnmounted(() => {
   backdrop-filter: blur(8px);
 }
 .modal__panel {
+  outline: none;
   width: 100%;
   max-height: calc(100dvh - 64px);
   overflow: hidden;

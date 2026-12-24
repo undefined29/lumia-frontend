@@ -26,6 +26,8 @@ import type {
   ImageResponseDto,
   ListImagesResponseDto,
   GalleryTotalResponseDto,
+  RetagMode,
+  RetagStatusDto,
   GalleryQuery,
   GallerySeriesFacetsResponseDto,
   GalleryCharacterFacetsResponseDto,
@@ -255,6 +257,10 @@ export function useApi() {
       $apiFetch<ImageResponseDto>(`/images/${id}`, { method: 'PATCH', body }),
     deleteImage: (id: string) =>
       $apiFetch<DeleteImageResponseDto>(`/images/${id}`, { method: 'DELETE' }),
+    retag: (ids: string[], mode: RetagMode) =>
+      $apiFetch<{ queued: number }>('/images/retag', { method: 'POST', body: { ids, mode } }),
+    retagStatus: (ids: string[]) =>
+      $apiFetch<RetagStatusDto>('/images/retag/status', { method: 'POST', body: { ids } }),
     patchImageTags: (id: string, body: PatchTagsDto) =>
       $apiFetch<ImageResponseDto>(`/images/${id}/tags`, { method: 'PATCH', body }),
     setFavorite: (id: string, isFavorite: boolean) =>
@@ -294,6 +300,8 @@ export function useApi() {
     listTags: (query: TagListQuery = {}) => $apiFetch<TagResponseDto[]>('/tags', { query }),
     autocompleteTags: (query: TagAutocompleteQuery = {}) =>
       $apiFetch<AutocompleteTagResponseDto[]>('/tags/autocomplete', { query }),
+    deleteTag: (id: number | string) =>
+      $apiFetch<{ ok: boolean }>(`/tags/${id}`, { method: 'DELETE' }),
     updateTag: (id: number | string, body: UpdateTagDto) =>
       $apiFetch<TagResponseDto>(`/tags/${id}`, { method: 'PATCH', body }),
 

@@ -175,11 +175,30 @@ async function onSave(payload: {
   }
 }
 
-function onDelete(): void {
+// ── Deleting ─────────────────────────────────────────────────────────────────
+const { deleteTags: canDelete } = useBackendFeatures()
+const { forget: forgetCharacters } = useCharacterSearch()
+const deleteOpen = ref(false)
+
+async function deleteTags(ids: string[]): Promise<void> {
+  const done = await run(
+    ids,
+    (id) => api.deleteTag(id),
+    (n) => t('selection.tagsDeleted', { n }),
+  )
+  tags.value = tags.value.filter((tag) => !done.includes(String(tag.id)))
+  // A tag of a character takes the character with it.
+  if (done.length) forgetCharacters()
+}
+async function onDelete(): Promise<void> {
   const target = editing.value
   if (!target) return
-  tags.value = tags.value.filter((tag) => tag.name !== target.name)
   onClose()
+  await deleteTags([String(target.id)])
+}
+async function onBatchDelete(): Promise<void> {
+  await deleteTags(selectedIds.value)
+  deleteOpen.value = false
 }
 </script>
 
@@ -251,7 +270,25 @@ function onDelete(): void {
       @clear="selection.clear()"
     >
       <LSelectionAction icon="edit" :label="t('selection.editTags')" @click="batchOpen = true" />
+      <LSelectionAction
+        v-if="canDelete"
+        icon="trash"
+        danger
+        :label="t('selection.delete')"
+        @click="deleteOpen = true"
+      />
     </LSelectionBar>
+
+    <LConfirm
+      :open="deleteOpen"
+      :title="t('selection.deleteTagsTitle', { n: selectedIds.length }, selectedIds.length)"
+      :body="`${selectedCategories.includes('character') ? t('tagEdit.deleteCharacter') + ' ' : ''}${t('tagEdit.deleteNote')}`"
+      :confirm-label="t('common.delete')"
+      danger
+      :loading="running"
+      @confirm="onBatchDelete"
+      @cancel="deleteOpen = false"
+    />
 
     <BatchTagModal
       :open="batchOpen"
@@ -267,6 +304,7 @@ function onDelete(): void {
     <TagEditModal
       :tag="editing"
       :open="editorOpen"
+      :deletable="canDelete"
       @save="onSave"
       @remove="onDelete"
       @close="onClose"

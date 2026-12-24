@@ -30,7 +30,7 @@ export function useFocusTrap(container: Ref<HTMLElement | null>, options: FocusT
     const first = items[0]!
     const last = items[items.length - 1]!
     const active = document.activeElement as HTMLElement | null
-    if (e.shiftKey && active === first) {
+    if (e.shiftKey && (active === first || active === container.value)) {
       e.preventDefault()
       last.focus()
     } else if (!e.shiftKey && active === last) {
@@ -44,8 +44,9 @@ export function useFocusTrap(container: Ref<HTMLElement | null>, options: FocusT
     previouslyFocused = document.activeElement as HTMLElement | null
     document.addEventListener('keydown', onKeydown, true)
     requestAnimationFrame(() => {
-      const items = focusables()
-      ;(items[0] ?? container.value)?.focus()
+      // The dialog itself: its first button is usually "close", which would light up. A field
+      // that the dialog has focused by now keeps the focus.
+      if (!container.value?.contains(document.activeElement)) container.value?.focus()
     })
   }
 

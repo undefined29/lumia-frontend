@@ -47,11 +47,11 @@ export function useImageNeighbors(id: Ref<string>, ready: Ref<boolean>) {
 
   async function loadBackward(): Promise<void> {
     if (loadingBackward || nav.reachedStart || !nav.ids.length) return
-    // In timecode order the backend sorts NULLs last in both directions, so a reversed
+    // By timecode, size and so on the backend sorts NULLs last both ways, so a reversed
     // keyset query is not a mirror image of the forward one. This only matters for
     // contexts that do not start at the top of the list, and those always use the
     // default (createdAt) order, but stay safe if that ever changes.
-    if (nav.query.sortType === 'timestampSeconds') {
+    if (nav.query.sortType && !['createdAt', 'random'].includes(nav.query.sortType)) {
       nav.prepend([], true)
       return
     }

@@ -376,7 +376,9 @@
     "usedInSub": "Änderungen gelten überall",
     "toImages": "Zu den Bildern",
     "takeOff": "Vom Bild entfernen",
-    "deleteQuestion": "Tag „{name}“ von allen Bildern löschen?"
+    "deleteQuestion": "Tag „{name}“ von allen Bildern löschen?",
+    "deleteCharacter": "Der zugehörige Charakter wird mitgelöscht.",
+    "deleteNote": "Das kann nicht rückgängig gemacht werden. Auf neuen Bildern kann das neuronale Netz so einen Tag wieder setzen."
   },
   "colorPicker": {
     "shade": "Sättigung und Helligkeit",
@@ -555,7 +557,12 @@
     "markScreenshot": "Das sind Screenshots",
     "markedFanart": "Als Fanart markiert: {n}",
     "markedScreenshot": "Als Screenshots markiert: {n}",
-    "imagesDeleted": "Bilder gelöscht: {n}"
+    "imagesDeleted": "Bilder gelöscht: {n}",
+    "tagsDeleted": "Tags gelöscht: {n}",
+    "deleteTagsTitle": "{n} Tags von allen Bildern löschen? | {n} Tag von allen Bildern löschen? | {n} Tags von allen Bildern löschen?",
+    "setCover": "Als Cover festlegen",
+    "coverTitle": "Anime-Cover",
+    "coverSub": "Wähle, für welches Anime dieses Bild das Cover wird"
   },
   "download": {
     "progress": "{done} von {total} werden geladen · {size}",
@@ -570,5 +577,18 @@
     "rateLimited": "Zu viele Anfragen. Bitte kurz warten und erneut versuchen.",
     "saveFailed": "Speichern fehlgeschlagen. Versuche es erneut.",
     "loadFailed": "Laden fehlgeschlagen. Versuche es erneut."
+  },
+  "retag": {
+    "title": "Tags neu erkennen",
+    "add": "Fehlende Tags hinzufügen",
+    "addHint": "Alles Vorhandene bleibt. Das neuronale Netz fügt nur Neues hinzu.",
+    "replace": "Alle ersetzen",
+    "replaceHint": "Tags, die das neuronale Netz nicht findet, werden entfernt, auch von Hand gesetzte. Künstler-Tags bleiben.",
+    "start": "Erkennen",
+    "progress": "Tags werden erkannt: {n} von {total}",
+    "done": "Bilder mit neu erkannten Tags: {n}",
+    "failed": "Das neuronale Netz ist bei {n} von {total} Bildern gescheitert. Ihre Tags sind unverändert.",
+    "notStarted": "Die Erkennung konnte nicht gestartet werden. Versuche es erneut.",
+    "lost": "Verbindung verloren. Die Erkennung läuft weiter; aktualisiere die Galerie später."
   }
 }

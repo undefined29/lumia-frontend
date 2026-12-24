@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import {
+  ref,
+  shallowRef,
+  toRaw,
+  computed,
+  watch,
+  onMounted,
+  onUnmounted,
+  defineAsyncComponent,
+} from 'vue'
 import { useInfiniteList } from '~/composables/useInfiniteList'
 import { useBreakpoint } from '~/composables/useBreakpoint'
 import { useGallerySelection } from '~/composables/useGallerySelection'
@@ -12,6 +21,7 @@ import type {
   PatchTagAdd,
   ImageSortType,
   ImageSortDirection,
+  RetagMode,
 } from '~/types/image'
 import type { ImageView, TagView } from '~/types/view'
 import { ALL_SORTS, BASIC_SORTS, IMAGE_SORTS } from '~/utils/imageSorts'
@@ -75,7 +85,7 @@ const filters = ref<GalleryFilters>(filtersFromQuery())
 const { layout, change: changeLayout, reset: resetLayout } = useGalleryLayout()
 const gridWidth = ref(0)
 
-const { moreSorts } = useBackendFeatures()
+const { moreSorts, retag: hasRetag } = useBackendFeatures()
 const sorts = computed(() => (moreSorts.value ? ALL_SORTS : BASIC_SORTS))
 function parseSortType(value: unknown): ImageSortType {
   return sorts.value.find((type) => type === value) ?? 'createdAt'
@@ -164,6 +174,7 @@ const query = computed<GalleryQuery>(() => {
 // Back from an image the gallery is as it was left, at the image last looked at.
 const galleryNav = useGalleryNavStore()
 let comingBack = galleryNav.comeBack(query.value)
+const leftWith = comingBack?.retagged
 
 const list = useInfiniteList<ImageResponseDto>({
   limit: PAGE_SIZE,
@@ -243,6 +254,7 @@ function onKeydown(e: KeyboardEvent): void {
     e.key === 'Escape' &&
     selection.count.value > 0 &&
     !batchTagsOpen.value &&
+    !retagOpen.value &&
     !assignEpisodeOpen.value
   ) {
     selection.clear()
@@ -286,6 +298,7 @@ onBeforeRouteLeave(() => {
     total: list.total.value,
     scrollTop: bodyRef.value?.scrollTop ?? 0,
     uploads: completedTick.value,
+    retagged: retagged.value,
   }
 })
 const { marquee, onPointerDown: onMarqueeStart } = useMarqueeSelection({
@@ -466,6 +479,17 @@ async function markScreenshot(): Promise<void> {
 }
 
 const { downloading, download } = useDownload()
+
+const { starting: retagStarting, start: startRetag, retagged } = useRetag()
+const retagOpen = ref(false)
+const canRetag = computed(() => hasRetag.value && canTags.value)
+async function onRetag(mode: RetagMode): Promise<void> {
+  if (await startRetag(selectedIds.value, mode)) selection.clear()
+  retagOpen.value = false
+}
+watch(retagged, () => refreshList())
+// Tags that were detected while an image was open.
+if (leftWith && toRaw(leftWith) !== retagged.value) onMounted(() => void refreshList())
 
 // ── Questions before what is hard to undo ────────────────────────────────────
 interface Question {
@@ -724,7 +748,7 @@ function ctxDelete(): void {
             @click="download(selectedImages)"
           />
         </template>
-        <LDropdown v-if="isMobile || canSource" align="right">
+        <LDropdown v-if="isMobile || canSource || canRetag" align="right">
           <template #trigger="{ toggle, open }">
             <LSelectionAction
               icon="more"
@@ -755,6 +779,9 @@ function ctxDelete(): void {
                 {{ t('selection.download') }}
               </LMenuItem>
             </template>
+            <LMenuItem v-if="canRetag" icon="sparkles" @select="(close(), (retagOpen = true))">
+              {{ t('retag.title') }}
+            </LMenuItem>
             <template v-if="canSource">
               <LMenuItem v-if="linkedCount" icon="unlink" @select="(close(), askUnlink(unlink))">
                 {{ t('selection.unlink') }}
@@ -815,6 +842,13 @@ function ctxDelete(): void {
       :saving="running"
       @save="onAssignEpisode"
       @close="assignEpisodeOpen = false"
+    />
+    <RetagModal
+      :open="retagOpen"
+      :count="selection.count.value"
+      :loading="retagStarting"
+      @start="onRetag"
+      @close="retagOpen = false"
     />
     <ImageAssignModals ref="assignModals" />
 

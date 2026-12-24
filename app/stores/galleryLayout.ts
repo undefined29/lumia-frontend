@@ -56,7 +56,8 @@ export const LAYOUT_LIMITS = {
 } as const
 
 /** A phone needs other sizes than a computer: each kind of screen has its own layout. */
-export type ScreenKind = 'desktop' | 'mobile'
+export const SCREEN_KINDS = ['desktop', 'mobile'] as const
+export type ScreenKind = (typeof SCREEN_KINDS)[number]
 
 const STORAGE_KEY = 'lumia_gallery_layout'
 
@@ -84,10 +85,16 @@ export function parseLayout(raw: unknown): GalleryLayout {
   }
 }
 
+function isDefault(layout: GalleryLayout): boolean {
+  return JSON.stringify(layout) === JSON.stringify(parseLayout(null))
+}
+
 export const useGalleryLayoutStore = defineStore('galleryLayout', {
   state: () => ({
     desktop: parseLayout(null),
     mobile: parseLayout(null),
+    /** Changed here, and not in the user's account yet. See useLayoutSync. */
+    unsaved: [] as ScreenKind[],
     initialized: false,
   }),
 
@@ -97,11 +104,16 @@ export const useGalleryLayoutStore = defineStore('galleryLayout', {
       this.initialized = true
       try {
         const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<
-          ScreenKind,
+          string,
           unknown
         >
         this.desktop = parseLayout(stored.desktop)
         this.mobile = parseLayout(stored.mobile)
+        // From before accounts kept it: what was changed here should get there.
+        const { unsaved } = stored
+        this.unsaved = SCREEN_KINDS.filter((kind) =>
+          Array.isArray(unsaved) ? unsaved.includes(kind) : !isDefault(this[kind]),
+        )
       } catch {
         // Not our JSON: the defaults stay.
       }
@@ -109,11 +121,21 @@ export const useGalleryLayoutStore = defineStore('galleryLayout', {
 
     change(kind: ScreenKind, changes: Partial<GalleryLayout>) {
       this[kind] = { ...this[kind], ...changes }
+      if (!this.unsaved.includes(kind)) this.unsaved = [...this.unsaved, kind]
+      this.store()
+    },
+
+    /** The layout that the account has; null for the default. */
+    adopt(kind: ScreenKind, raw: unknown) {
+      this[kind] = parseLayout(raw)
+      this.unsaved = this.unsaved.filter((other) => other !== kind)
+      this.store()
+    },
+
+    store() {
       if (!import.meta.client) return
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ desktop: this.desktop, mobile: this.mobile }),
-      )
+      const { desktop, mobile, unsaved } = this
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ desktop, mobile, unsaved }))
     },
   },
 })

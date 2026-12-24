@@ -2,7 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import type { TagCategory, UpdateTagDto } from '~/types/tag'
 import type { CharacterEdit, CharacterView, TagView } from '~/types/view'
-import type { ImageResponseDto, PatchTagAdd, UpdateImageDto } from '~/types/image'
+import type { ImageResponseDto, PatchTagAdd, RetagMode, UpdateImageDto } from '~/types/image'
 import { orderedTagGroups } from '~/utils/tags'
 import { hueStageBackdrop, hueFromId } from '~/utils/hue'
 import type { UserResponseDto } from '~/types/user'
@@ -569,6 +569,17 @@ async function downloadImage(): Promise<void> {
   if ((await download([current])).length) openOriginal()
 }
 
+const { retag: hasRetag } = useBackendFeatures()
+const { starting: retagStarting, start: startRetag, retagged } = useRetag()
+const retagOpen = ref(false)
+async function onRetag(mode: RetagMode): Promise<void> {
+  await startRetag([id.value], mode)
+  retagOpen.value = false
+}
+watch(retagged, (ids) => {
+  if (ids.includes(id.value)) void refresh()
+})
+
 const deleteOpen = ref(false)
 const deleting = ref(false)
 
@@ -675,6 +686,12 @@ useSeoMeta({
             t('image.openOriginal')
           }}</LMenuItem>
           <LMenuDivider />
+          <LMenuItem
+            v-if="canEditTags && hasRetag"
+            icon="sparkles"
+            @select="(close(), (retagOpen = true))"
+            >{{ t('retag.title') }}</LMenuItem
+          >
           <template v-if="canSetSource">
             <LMenuItem icon="film" @select="(close(), (assignEpisodeOpen = true))">{{
               t('image.setSource')
@@ -957,6 +974,13 @@ useSeoMeta({
       @close="assignEpisodeOpen = false"
     />
 
+    <RetagModal
+      :open="retagOpen"
+      :count="1"
+      :loading="retagStarting"
+      @start="onRetag"
+      @close="retagOpen = false"
+    />
     <LConfirm
       :open="deleteOpen"
       :title="t('selection.deleteTitle', { n: 1 }, 1)"

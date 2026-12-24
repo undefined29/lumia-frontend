@@ -32,7 +32,12 @@ export const useGalleryNavStore = defineStore('galleryNav', {
     dtos: markRaw(new Map<string, ImageResponseDto>()),
     restored: false,
     /** For coming back to the gallery: how it was left, and the image last looked at. */
-    left: null as { total: number; scrollTop: number; uploads: number } | null,
+    left: null as {
+      total: number
+      scrollTop: number
+      uploads: number
+      retagged: readonly string[]
+    } | null,
     returnTo: null as string | null,
   }),
 

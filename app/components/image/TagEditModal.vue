@@ -12,8 +12,10 @@ const props = withDefaults(
     loading?: boolean
     /** Opened from an image: offer to take the tag off it, not to delete the tag. */
     fromImage?: boolean
+    /** Whether the tag itself can be deleted, from everywhere. */
+    deletable?: boolean
   }>(),
-  { loading: false, fromImage: false },
+  { loading: false, fromImage: false, deletable: false },
 )
 const emit = defineEmits<{
   save: [{ name: string; category: TagCategory; color: string | null }]
@@ -113,14 +115,24 @@ function onSave(): void {
     </div>
 
     <footer v-if="confirming" class="tem__footer tem__footer--question">
-      <p class="tem__question">{{ t('tagEdit.deleteQuestion', { name: tag?.name ?? '' }) }}</p>
+      <p class="tem__question">
+        {{ t('tagEdit.deleteQuestion', { name: tag?.name ?? '' }) }}
+        {{ tag?.category === 'character' ? t('tagEdit.deleteCharacter') : '' }}
+        {{ t('tagEdit.deleteNote') }}
+      </p>
       <LButton variant="ghost" @click="confirming = false">{{ t('common.cancel') }}</LButton>
       <LButton variant="danger" icon="trash" @click="emit('remove')">
         {{ t('common.delete') }}
       </LButton>
     </footer>
     <footer v-else class="tem__footer">
-      <LButton variant="danger" size="sm" :icon="fromImage ? 'x' : 'trash'" @click="onRemove">
+      <LButton
+        v-if="fromImage || deletable"
+        variant="danger"
+        size="sm"
+        :icon="fromImage ? 'x' : 'trash'"
+        @click="onRemove"
+      >
         {{ fromImage ? t('tagEdit.takeOff') : t('tagEdit.deleteTag') }}
       </LButton>
       <span class="tem__spacer" />

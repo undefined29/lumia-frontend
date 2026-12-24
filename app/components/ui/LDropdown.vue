@@ -59,8 +59,11 @@ function updatePosition(): void {
   }
   if (flipUp) style.bottom = `${vh - r.top + MENU_GAP}px`
   else style.top = `${r.bottom + MENU_GAP}px`
-  if (props.align === 'right') style.right = `${vw - r.right}px`
-  else style.left = `${r.left}px`
+  // Wide panels would reach past the edge of a phone.
+  if (props.panel) style.maxWidth = `${vw - 2 * VIEWPORT_MARGIN}px`
+  const farthest = vw - VIEWPORT_MARGIN - (menu.value?.offsetWidth ?? 0)
+  if (props.align === 'right') style.right = `${Math.min(vw - r.right, farthest)}px`
+  else style.left = `${Math.min(r.left, farthest)}px`
   menuStyle.value = style
 }
 

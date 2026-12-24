@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { TagRow } from '~/types/view'
 import { formatCount } from '~/utils/format'
 
@@ -21,6 +22,19 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+
+const columns = computed(() => [
+  {
+    key: 'tag',
+    label: t('settings.tag'),
+    grow: 1.8,
+    min: 120,
+    narrow: 'minmax(0, 1fr)',
+    required: true,
+  },
+  { key: 'category', label: t('settings.category') },
+  { key: 'uses', label: t('settings.uses'), width: 100, narrow: '64px' },
+])
 </script>
 
 <template>
@@ -28,8 +42,8 @@ const { t, locale } = useI18n()
     :items="tags"
     :item-key="(tag) => tag.id"
     :row-height="48"
-    columns="minmax(0, 1.8fr) minmax(0, 1fr) 100px 32px"
-    columns-narrow="minmax(0, 1fr) 64px 32px"
+    name="tags"
+    :columns="columns"
     :interactive="editable"
     :selected-ids="selectedIds"
     :has-more="hasMore"
@@ -39,30 +53,25 @@ const { t, locale } = useI18n()
     @select-all="emit('selectAll', $event)"
     @load-more="emit('loadMore')"
   >
-    <template #head>
-      <span role="columnheader">{{ t('settings.tag') }}</span>
-      <span role="columnheader" class="stable__wide">{{ t('settings.category') }}</span>
-      <span role="columnheader">{{ t('settings.uses') }}</span>
-      <span />
+    <template #cell-tag="{ item: tag }">
+      <LTagChip :category="tag.category" :color="tag.color" size="md">{{ tag.name }}</LTagChip>
     </template>
-
-    <template #row="{ item: tag }">
-      <span class="tags-table__chip" role="cell">
-        <LTagChip :category="tag.category" :color="tag.color" size="md">{{ tag.name }}</LTagChip>
-      </span>
-      <span class="tags-table__cat stable__wide mono" role="cell">{{ tag.category }}</span>
-      <span class="tags-table__uses mono" role="cell">{{ formatCount(tag.count, locale) }}</span>
-      <span role="cell">
-        <button
-          v-if="editable"
-          type="button"
-          class="tags-table__action"
-          :aria-label="t('common.edit')"
-          @click.stop="emit('open', tag)"
-        >
-          <LIcon name="edit" :size="13" />
-        </button>
-      </span>
+    <template #cell-category="{ item: tag }">
+      <span class="tags-table__cat mono">{{ tag.category }}</span>
+    </template>
+    <template #cell-uses="{ item: tag }">
+      <span class="tags-table__uses mono">{{ formatCount(tag.count, locale) }}</span>
+    </template>
+    <template #actions="{ item: tag }">
+      <button
+        v-if="editable"
+        type="button"
+        class="tags-table__action"
+        :aria-label="t('common.edit')"
+        @click.stop="emit('open', tag)"
+      >
+        <LIcon name="edit" :size="13" />
+      </button>
     </template>
 
     <template #empty>{{ t('settings.noTagsMatch') }}</template>
@@ -70,10 +79,6 @@ const { t, locale } = useI18n()
 </template>
 
 <style scoped>
-.tags-table__chip {
-  display: flex;
-  min-width: 0;
-}
 .tags-table__cat {
   font-size: 11px;
   color: var(--color-muted);

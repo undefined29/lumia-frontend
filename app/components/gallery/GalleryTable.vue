@@ -2,7 +2,12 @@
 import { computed, ref } from 'vue'
 import type { ImageView } from '~/types/view'
 import type { ImageSortDirection, ImageSortType } from '~/types/image'
-import type { GalleryLayout, TableColumn } from '~/utils/galleryLayout'
+import {
+  COLUMN_SORTS,
+  TABLE_COLUMNS,
+  type GalleryLayout,
+  type TableColumn,
+} from '~/utils/galleryLayout'
 import type { ViewportRect } from '~/composables/useMarqueeSelection'
 import { episodeLabel, formatBytes, formatDate, formatDateTime, padId } from '~/utils/format'
 import { formatTimecode } from '~/utils/timecode'
@@ -37,26 +42,13 @@ const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const { isMobile } = useBreakpoint()
 
-const WIDTHS: Record<TableColumn, string> = {
-  series: 'minmax(120px, 1.1fr)',
-  tags: '56px',
-  date: '112px',
-  timecode: '84px',
-  dimensions: '104px',
-  fileSize: '84px',
-  format: '64px',
-  type: '88px',
-}
-const SORT_BY: Partial<Record<TableColumn, ImageSortType>> = {
-  date: 'createdAt',
-  timecode: 'timestampSeconds',
-  dimensions: 'resolution',
-  fileSize: 'fileSize',
-}
-
-const columns = computed(
-  () => `minmax(200px, 1.5fr) ${props.look.columns.map((column) => WIDTHS[column]).join(' ')} 36px`,
-)
+const columns = useGalleryColumns(() => props.sortable)
+const sorted = computed(() => {
+  const column = Object.entries(COLUMN_SORTS).find(([, type]) => type === props.sortType)
+  return column ? { key: column[0], descending: props.sortDirection === 'desc' } : null
+})
+/** Columns that are one short text. */
+const PLAIN = TABLE_COLUMNS.filter((column) => column !== 'series')
 // Every picture gets the same place, as wide as a screenshot, so that the texts line up.
 const picture = computed(() => ({
   height: props.look.rowHeight - 10,
@@ -97,11 +89,6 @@ function cell(column: TableColumn, image: ImageView): string {
   }
 }
 
-function sortOf(column: TableColumn): ImageSortType | undefined {
-  const type = SORT_BY[column]
-  return type && props.sortable.includes(type) ? type : undefined
-}
-
 // A real link, for a new tab. While selecting, the row takes the click.
 function onLink(event: MouseEvent): void {
   if (props.selectedIds.size || event.shiftKey || event.metaKey || event.ctrlKey) {
@@ -135,55 +122,22 @@ defineExpose({
     :items="images"
     :item-key="(image) => image.id"
     :row-height="look.rowHeight"
+    name="gallery"
     :columns="columns"
-    columns-narrow="minmax(0, 1fr) 36px"
+    :sort="sorted"
     interactive
     :selected-ids="selectedIds"
     :has-more="hasMore"
     :loading-more="loadingMore"
+    @sort="emit('sort', COLUMN_SORTS[$event as TableColumn]!)"
     @open="(image) => navigateTo(localePath(`/image/${image.id}`))"
     @select="(id, mods) => emit('select', id, mods)"
     @select-all="emit('selectAll', $event)"
     @contextmenu="onContextMenu"
     @load-more="emit('loadMore')"
   >
-    <template #head>
-      <span role="columnheader">{{ t('galleryLook.image') }}</span>
-      <span
-        v-for="column in look.columns"
-        :key="column"
-        role="columnheader"
-        class="stable__wide"
-        :aria-sort="
-          sortOf(column) !== sortType
-            ? undefined
-            : sortDirection === 'asc'
-              ? 'ascending'
-              : 'descending'
-        "
-      >
-        <button
-          v-if="sortOf(column)"
-          type="button"
-          class="gtable__sort mono"
-          :class="{ 'gtable__sort--on': sortOf(column) === sortType }"
-          @click="emit('sort', sortOf(column)!)"
-        >
-          {{ t(`galleryLook.column.${column}`) }}
-          <LIcon
-            v-if="sortOf(column) === sortType"
-            :name="sortDirection === 'asc' ? 'arrowUp' : 'arrowDown'"
-            :size="11"
-            :stroke="2"
-          />
-        </button>
-        <template v-else>{{ t(`galleryLook.column.${column}`) }}</template>
-      </span>
-      <span />
-    </template>
-
-    <template #row="{ item: image }">
-      <a :href="localePath(`/image/${image.id}`)" class="gtable__main" role="cell" @click="onLink">
+    <template #cell-image="{ item: image }">
+      <a :href="localePath(`/image/${image.id}`)" class="gtable__main" @click="onLink">
         <span class="gtable__slot" :style="{ width: `${picture.width}px` }">
           <span
             class="gtable__pic"
@@ -216,36 +170,34 @@ defineExpose({
           <span v-if="twoLines" class="gtable__details mono">{{ details(image) }}</span>
         </span>
       </a>
-
-      <template v-for="column in look.columns" :key="column">
-        <span v-if="column === 'series'" class="gtable__series stable__wide" role="cell">
-          <span class="gtable__line">{{ image.seriesTitle ?? '—' }}</span>
-          <span v-if="twoLines && seasonLabel(image)" class="gtable__details mono">
-            {{ seasonLabel(image) }}
-          </span>
+    </template>
+    <template #cell-series="{ item: image }">
+      <span class="gtable__series">
+        <span class="gtable__line">{{ image.seriesTitle ?? '—' }}</span>
+        <span v-if="twoLines && seasonLabel(image)" class="gtable__details mono">
+          {{ seasonLabel(image) }}
         </span>
-        <span
-          v-else
-          class="gtable__cell stable__wide mono"
-          role="cell"
-          :title="column === 'date' ? formatDateTime(image.createdAt, locale) : undefined"
-        >
-          {{ cell(column, image) }}
-        </span>
-      </template>
-
-      <span role="cell">
-        <button
-          type="button"
-          class="gtable__fav"
-          :class="{ 'gtable__fav--on': image.favorite }"
-          :aria-pressed="image.favorite"
-          :aria-label="t('gallery.favorite')"
-          @click.stop="emit('favorite', image.id, !image.favorite)"
-        >
-          <LIcon name="star" :size="15" :stroke="image.favorite ? 0 : 1.6" />
-        </button>
       </span>
+    </template>
+    <template v-for="column in PLAIN" :key="column" #[`cell-${column}`]="{ item: image }">
+      <span
+        class="gtable__cell mono"
+        :title="column === 'date' ? formatDateTime(image.createdAt, locale) : undefined"
+      >
+        {{ cell(column, image) }}
+      </span>
+    </template>
+    <template #actions="{ item: image }">
+      <button
+        type="button"
+        class="gtable__fav"
+        :class="{ 'gtable__fav--on': image.favorite }"
+        :aria-pressed="image.favorite"
+        :aria-label="t('gallery.favorite')"
+        @click.stop="emit('favorite', image.id, !image.favorite)"
+      >
+        <LIcon name="star" :size="15" :stroke="image.favorite ? 0 : 1.6" />
+      </button>
     </template>
   </LTable>
 </template>
@@ -256,6 +208,7 @@ defineExpose({
   --stable-top: -22px;
 }
 .gtable__main {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -310,18 +263,6 @@ defineExpose({
   font-size: 12px;
   color: var(--color-text2);
   white-space: nowrap;
-}
-.gtable__sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 0;
-  letter-spacing: inherit;
-  text-transform: inherit;
-}
-.gtable__sort:hover,
-.gtable__sort--on {
-  color: var(--color-text);
 }
 .gtable__fav {
   display: inline-flex;

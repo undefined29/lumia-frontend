@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
+  DEFAULT_LAYOUT,
   LABEL_MODES,
   LAYOUT_LIMITS,
-  TABLE_COLUMNS,
   TILE_SHAPES,
   type GalleryLayout,
-  type TableColumn,
   type TileShape,
 } from '~/utils/galleryLayout'
 import { columnCount, columnWidth, maxColumns } from '~/utils/galleryGrid'
@@ -33,18 +32,57 @@ function setPerRow(columns: number): void {
   emit('change', props.look.view === 'uniform' ? { uniformWidth: width } : { masonryWidth: width })
 }
 
-const shapes = Object.keys(TILE_SHAPES) as TileShape[]
+const shapes = computed(() =>
+  (Object.keys(TILE_SHAPES) as TileShape[]).map((value) => ({
+    value,
+    label: t(`galleryLook.shapes.${value}`),
+    aspect: TILE_SHAPES[value],
+  })),
+)
+const labelModes = computed(() =>
+  LABEL_MODES.map((value) => ({ value, label: t(`galleryLook.labelModes.${value}`) })),
+)
 
-function toggleColumn(column: TableColumn): void {
-  const { columns } = props.look
-  emit('change', {
-    columns: TABLE_COLUMNS.filter((c) => (c === column) !== columns.includes(c)),
-  })
+const title = computed(() =>
+  t(
+    {
+      masonry: 'gallery.viewMasonry',
+      uniform: 'gallery.viewUniform',
+      table: 'gallery.viewTable',
+    }[props.look.view],
+  ),
+)
+// Whether there is something to go back from, among what this panel shows.
+const changed = computed(() => {
+  const { look } = props
+  if (isTable.value) {
+    const { order, shown, widths } = table.setting.value
+    return (
+      look.rowHeight !== DEFAULT_LAYOUT.rowHeight ||
+      order.length + Object.keys(shown).length + Object.keys(widths).length > 0
+    )
+  }
+  const width = look.view === 'uniform' ? look.uniformWidth : look.masonryWidth
+  return (
+    width !== null ||
+    look.gap !== DEFAULT_LAYOUT.gap ||
+    look.labels !== DEFAULT_LAYOUT.labels ||
+    (look.view === 'uniform' && look.shape !== DEFAULT_LAYOUT.shape)
+  )
+})
+
+// The same arrangement as in the head of the table.
+const table = useTableColumns('gallery', useGalleryColumns())
+const choices = computed(() => table.ordered.value.filter((column) => !column.required))
+
+function reset(): void {
+  emit('reset')
+  if (isTable.value) table.reset()
 }
 </script>
 
 <template>
-  <div class="lookm">
+  <LLookPanel :title="title" :changed="changed" @reset="reset">
     <template v-if="isTable">
       <LRange
         :model-value="look.rowHeight"
@@ -57,17 +95,20 @@ function toggleColumn(column: TableColumn): void {
       <!-- A phone has no room for them. -->
       <div v-if="!isMobile">
         <div class="lookm__label">{{ t('galleryLook.columns') }}</div>
-        <div class="lookm__chips">
+        <div class="lookm__columns">
           <button
-            v-for="column in TABLE_COLUMNS"
-            :key="column"
+            v-for="column in choices"
+            :key="column.key"
             type="button"
-            class="lookm__chip"
-            :class="{ 'lookm__chip--on': look.columns.includes(column) }"
-            :aria-pressed="look.columns.includes(column)"
-            @click="toggleColumn(column)"
+            class="lookm__column"
+            role="checkbox"
+            :aria-checked="table.isShown(column)"
+            @click="table.toggle(column)"
           >
-            {{ t(`galleryLook.column.${column}`) }}
+            <span class="stable__box" :class="{ 'stable__box--on': table.isShown(column) }">
+              <LIcon v-if="table.isShown(column)" name="check" :size="12" :stroke="2.5" />
+            </span>
+            {{ column.label }}
           </button>
         </div>
       </div>
@@ -89,102 +130,47 @@ function toggleColumn(column: TableColumn): void {
         :label="t('galleryLook.gap')"
         @update:model-value="emit('change', { gap: $event })"
       />
-      <div v-if="look.view === 'uniform'">
-        <div class="lookm__label">{{ t('galleryLook.shape') }}</div>
-        <div class="lookm__chips">
-          <button
-            v-for="shape in shapes"
-            :key="shape"
-            type="button"
-            class="lookm__chip lookm__chip--shape"
-            :class="{ 'lookm__chip--on': look.shape === shape }"
-            :aria-pressed="look.shape === shape"
-            @click="emit('change', { shape })"
-          >
-            <span class="lookm__tile" :style="{ aspectRatio: String(TILE_SHAPES[shape]) }" />
-            {{ t(`galleryLook.shapes.${shape}`) }}
-          </button>
-        </div>
-      </div>
-      <div>
-        <div class="lookm__label">{{ t('galleryLook.labels') }}</div>
-        <div class="lookm__chips">
-          <button
-            v-for="mode in LABEL_MODES"
-            :key="mode"
-            type="button"
-            class="lookm__chip"
-            :class="{ 'lookm__chip--on': look.labels === mode }"
-            :aria-pressed="look.labels === mode"
-            @click="emit('change', { labels: mode })"
-          >
-            {{ t(`galleryLook.labelModes.${mode}`) }}
-          </button>
-        </div>
-      </div>
+      <LChoice
+        v-if="look.view === 'uniform'"
+        :model-value="look.shape"
+        :options="shapes"
+        :label="t('galleryLook.shape')"
+        @update:model-value="emit('change', { shape: $event })"
+      />
+      <LChoice
+        :model-value="look.labels"
+        :options="labelModes"
+        :label="t('galleryLook.labels')"
+        @update:model-value="emit('change', { labels: $event })"
+      />
     </template>
-
-    <button type="button" class="lookm__reset" @click="emit('reset')">
-      {{ t('galleryLook.reset') }}
-    </button>
-  </div>
+  </LLookPanel>
 </template>
 
 <style scoped>
-.lookm {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  width: 264px;
-  padding: 10px;
-}
 .lookm__label {
-  margin-bottom: var(--space-2);
-  font-size: 12.5px;
+  margin-bottom: 6px;
+  font-size: 13px;
   color: var(--color-text2);
 }
-.lookm__chips {
+.lookm__columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin: 0 -8px;
+}
+.lookm__column {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.lookm__chip {
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  font-size: 12px;
+  gap: 10px;
+  padding: 7px 8px;
   border-radius: var(--radius-s);
-  border: 1px solid var(--color-border);
-  color: var(--color-muted);
-  transition:
-    background var(--dur-fast),
-    color var(--dur-fast);
+  font-size: 13px;
+  text-align: left;
+  color: var(--color-text2);
 }
-.lookm__chip:hover {
-  color: var(--color-text);
-}
-.lookm__chip--on,
-.lookm__chip--on:hover {
-  color: var(--color-text);
-  background: var(--color-surface3);
-  border-color: var(--color-border-hi);
-}
-.lookm__tile {
-  display: block;
-  height: 12px;
-  border: 1.5px solid currentColor;
-  border-radius: 2px;
-}
-.lookm__reset {
-  align-self: flex-start;
-  padding: 0;
-  font-size: 12px;
-  color: var(--color-muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.lookm__reset:hover {
+.lookm__column:hover {
+  background: var(--color-surface2);
   color: var(--color-text);
 }
 </style>

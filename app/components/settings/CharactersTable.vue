@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { CharacterView } from '~/types/view'
 import { formatCount } from '~/utils/format'
 
@@ -21,6 +22,19 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+
+const columns = computed(() => [
+  {
+    key: 'name',
+    label: t('settings.character'),
+    grow: 1.3,
+    min: 140,
+    narrow: 'minmax(0, 1fr)',
+    required: true,
+  },
+  { key: 'tag', label: t('settings.tag') },
+  { key: 'uses', label: t('settings.uses'), width: 100, narrow: '52px' },
+])
 </script>
 
 <template>
@@ -28,8 +42,8 @@ const { t, locale } = useI18n()
     :items="characters"
     :item-key="(character) => character.id"
     :row-height="54"
-    columns="minmax(0, 1.3fr) minmax(0, 1fr) 100px 32px"
-    columns-narrow="minmax(0, 1fr) 52px 32px"
+    name="characters"
+    :columns="columns"
     :interactive="editable"
     :selected-ids="selectedIds"
     :has-more="hasMore"
@@ -39,15 +53,8 @@ const { t, locale } = useI18n()
     @select-all="emit('selectAll', $event)"
     @load-more="emit('loadMore')"
   >
-    <template #head>
-      <span role="columnheader">{{ t('settings.character') }}</span>
-      <span role="columnheader" class="stable__wide">{{ t('settings.tag') }}</span>
-      <span role="columnheader">{{ t('settings.uses') }}</span>
-      <span />
-    </template>
-
-    <template #row="{ item: character }">
-      <span class="ctable__who" role="cell">
+    <template #cell-name="{ item: character }">
+      <span class="ctable__who">
         <LAvatar
           :name="character.displayName"
           :src="character.avatarUrl"
@@ -60,25 +67,25 @@ const { t, locale } = useI18n()
           <span class="ctable__tag mono">{{ character.tagName }}</span>
         </span>
       </span>
-      <span class="ctable__chip stable__wide" role="cell">
-        <LTagChip category="character" :color="character.color ?? undefined" size="md">
-          {{ character.tagName }}
-        </LTagChip>
-      </span>
-      <span class="ctable__uses mono" role="cell">
-        {{ formatCount(character.usedInCount, locale) }}
-      </span>
-      <span role="cell">
-        <button
-          v-if="editable"
-          type="button"
-          class="ctable__edit"
-          :aria-label="t('common.edit')"
-          @click.stop="emit('open', character)"
-        >
-          <LIcon name="edit" :size="13" />
-        </button>
-      </span>
+    </template>
+    <template #cell-tag="{ item: character }">
+      <LTagChip category="character" :color="character.color ?? undefined" size="md">
+        {{ character.tagName }}
+      </LTagChip>
+    </template>
+    <template #cell-uses="{ item: character }">
+      <span class="ctable__uses mono">{{ formatCount(character.usedInCount, locale) }}</span>
+    </template>
+    <template #actions="{ item: character }">
+      <button
+        v-if="editable"
+        type="button"
+        class="ctable__edit"
+        :aria-label="t('common.edit')"
+        @click.stop="emit('open', character)"
+      >
+        <LIcon name="edit" :size="13" />
+      </button>
     </template>
 
     <template #empty>{{ t('settings.noCharactersMatch') }}</template>
@@ -114,10 +121,6 @@ const { t, locale } = useI18n()
   display: none;
   font-size: 10.5px;
   color: var(--color-muted);
-}
-.ctable__chip {
-  display: flex;
-  min-width: 0;
 }
 .ctable__uses {
   font-size: 12px;

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { LibraryItem } from '~/types/view'
 import type { LibrarySort } from '~/utils/libraryLayout'
-import { formatCount } from '~/utils/format'
+import type { TableColumnDef } from '~/utils/tableColumns'
+import { formatCount, formatDate } from '~/utils/format'
 
 defineProps<{ items: LibraryItem[]; sort: LibrarySort; descending: boolean }>()
 const emit = defineEmits<{
@@ -13,7 +15,23 @@ const emit = defineEmits<{
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
-const COLUMNS: LibrarySort[] = ['year', 'seasons', 'episodes', 'images', 'rating']
+const columns = computed(() => {
+  const column = (key: LibrarySort, extra: Partial<TableColumnDef>): TableColumnDef => ({
+    key,
+    label: t(`library.column.${key}`),
+    sortable: true,
+    ...extra,
+  })
+  return [
+    column('title', { min: 220, narrow: 'minmax(0, 1fr)', required: true }),
+    column('year', { width: 96 }),
+    column('seasons', { width: 80 }),
+    column('episodes', { width: 80 }),
+    column('images', { width: 104 }),
+    column('rating', { width: 84, narrow: '64px' }),
+    column('recent', { width: 120, hidden: true }),
+  ]
+})
 
 // A real link, for a new tab; otherwise the row does it.
 function onLink(event: MouseEvent): void {
@@ -35,44 +53,17 @@ function onContextMenu(item: LibraryItem, event: MouseEvent): void {
     :items="items"
     :item-key="(item) => item.id"
     :row-height="68"
-    columns="minmax(220px, 1fr) 96px 80px 80px 104px 84px 36px"
-    columns-narrow="minmax(0, 1fr) 40px 36px"
+    name="library"
+    :columns="columns"
+    :sort="{ key: sort, descending }"
     interactive
     :selectable="false"
     @open="emit('open', $event)"
+    @sort="emit('sort', $event as LibrarySort)"
     @contextmenu="onContextMenu"
   >
-    <template #head>
-      <span
-        v-for="column in ['title', ...COLUMNS] as LibrarySort[]"
-        :key="column"
-        role="columnheader"
-        :class="{ stable__wide: column !== 'title' && column !== 'rating' }"
-        :aria-sort="column !== sort ? undefined : descending ? 'descending' : 'ascending'"
-      >
-        <button
-          type="button"
-          class="atable__sort mono"
-          :class="{ 'atable__sort--on': column === sort }"
-          @click="emit('sort', column)"
-        >
-          <span :class="{ stable__wide: column === 'rating' }">{{
-            t(`library.column.${column}`)
-          }}</span>
-          <LIcon v-if="column === 'rating'" name="star" :size="11" class="atable__short" />
-          <LIcon
-            v-if="column === sort"
-            :name="descending ? 'arrowDown' : 'arrowUp'"
-            :size="11"
-            :stroke="2"
-          />
-        </button>
-      </span>
-      <span />
-    </template>
-
-    <template #row="{ item }">
-      <a :href="localePath(`/library/${item.id}`)" class="atable__main" role="cell" @click="onLink">
+    <template #cell-title="{ item }">
+      <a :href="localePath(`/library/${item.id}`)" class="atable__main" @click="onLink">
         <span class="atable__pic">
           <LImage :src="item.coverUrl" :hue="item.hue" alt="" variant="card" />
         </span>
@@ -84,32 +75,44 @@ function onContextMenu(item: LibraryItem, event: MouseEvent): void {
           </span>
         </span>
       </a>
-      <span class="atable__cell stable__wide mono" role="cell">{{ item.year ?? '—' }}</span>
-      <span class="atable__cell stable__wide mono" role="cell">{{ item.seasonsCount }}</span>
-      <span class="atable__cell stable__wide mono" role="cell">{{ item.episodesCount }}</span>
-      <span class="atable__cell stable__wide mono" role="cell">
-        {{ formatCount(item.imagesCount, locale) }}
-      </span>
-      <span class="atable__cell atable__rating mono" role="cell">
+    </template>
+    <template #cell-year="{ item }">
+      <span class="atable__cell mono">{{ item.year ?? '—' }}</span>
+    </template>
+    <template #cell-seasons="{ item }">
+      <span class="atable__cell mono">{{ item.seasonsCount }}</span>
+    </template>
+    <template #cell-episodes="{ item }">
+      <span class="atable__cell mono">{{ item.episodesCount }}</span>
+    </template>
+    <template #cell-images="{ item }">
+      <span class="atable__cell mono">{{ formatCount(item.imagesCount, locale) }}</span>
+    </template>
+    <template #cell-rating="{ item }">
+      <span class="atable__cell atable__rating mono">
         {{ item.rating != null ? item.rating.toFixed(1) : '—' }}
       </span>
-      <span role="cell">
-        <button
-          type="button"
-          class="atable__more"
-          :aria-label="t('selection.more')"
-          aria-haspopup="menu"
-          @click.stop="onMenuButton(item, $event)"
-        >
-          <LIcon name="more" :size="16" :stroke="2.5" />
-        </button>
-      </span>
+    </template>
+    <template #cell-recent="{ item }">
+      <span class="atable__cell mono">{{ formatDate(item.dto.createdAt, locale) }}</span>
+    </template>
+    <template #actions="{ item }">
+      <button
+        type="button"
+        class="atable__more"
+        :aria-label="t('selection.more')"
+        aria-haspopup="menu"
+        @click.stop="onMenuButton(item, $event)"
+      >
+        <LIcon name="more" :size="16" :stroke="2.5" />
+      </button>
     </template>
   </LTable>
 </template>
 
 <style scoped>
 .atable__main {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -154,21 +157,6 @@ function onContextMenu(item: LibraryItem, event: MouseEvent): void {
 .atable__rating {
   color: var(--color-warn);
 }
-.atable__sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 0;
-  letter-spacing: inherit;
-  text-transform: inherit;
-}
-.atable__sort:hover,
-.atable__sort--on {
-  color: var(--color-text);
-}
-.atable__short {
-  display: none;
-}
 .atable__more {
   display: inline-flex;
   padding: 10px;
@@ -181,9 +169,6 @@ function onContextMenu(item: LibraryItem, event: MouseEvent): void {
 @media (max-width: 768px) {
   .atable__pic {
     width: 72px;
-  }
-  .atable__short {
-    display: block;
   }
 }
 </style>

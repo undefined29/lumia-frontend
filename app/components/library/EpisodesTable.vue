@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { EpisodeView } from '~/types/view'
 import { episodeLabel, formatCount } from '~/utils/format'
 
@@ -14,6 +15,19 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+
+const columns = computed(() => [
+  { key: 'picture', label: t('library.frame'), width: 80, narrow: '64px' },
+  { key: 'number', label: '№', width: 52, narrow: '40px' },
+  {
+    key: 'title',
+    label: t('library.episodeTitleLabel'),
+    min: 120,
+    narrow: 'minmax(0, 1fr)',
+    required: true,
+  },
+  { key: 'images', label: t('library.column.images'), width: 120, narrow: '56px' },
+])
 </script>
 
 <template>
@@ -21,8 +35,8 @@ const { t, locale } = useI18n()
     :items="episodes"
     :item-key="(episode) => episode.id"
     :row-height="58"
-    columns="80px 52px minmax(0, 1fr) 120px 32px"
-    columns-narrow="64px 40px minmax(0, 1fr) 36px 32px"
+    name="episodes"
+    :columns="columns"
     interactive
     :selectable="editable"
     :selected-ids="selectedIds"
@@ -30,40 +44,34 @@ const { t, locale } = useI18n()
     @select="(id, mods) => emit('select', id, mods)"
     @select-all="emit('selectAll', $event)"
   >
-    <template #head>
-      <span />
-      <span role="columnheader">№</span>
-      <span role="columnheader">{{ t('library.episodeTitleLabel') }}</span>
-      <span role="columnheader">
-        <span class="stable__wide">{{ t('library.images') }}</span>
-      </span>
-      <span />
-    </template>
-    <template #row="{ item: episode }">
-      <span class="etable__pic" role="cell">
+    <template #cell-picture="{ item: episode }">
+      <span class="etable__pic">
         <LImage :src="episode.thumbUrl" :hue="episode.hue" alt="" variant="card" />
       </span>
-      <span class="etable__num mono" role="cell">{{ episodeLabel(episode.number) }}</span>
-      <span
-        class="etable__title"
-        :class="{ 'etable__title--none': !episode.ownTitle }"
-        role="cell"
-        >{{ episode.title }}</span
-      >
-      <span class="etable__num mono" role="cell">
+    </template>
+    <template #cell-number="{ item: episode }">
+      <span class="etable__num mono">{{ episodeLabel(episode.number) }}</span>
+    </template>
+    <template #cell-title="{ item: episode }">
+      <span class="etable__title" :class="{ 'etable__title--none': !episode.ownTitle }">{{
+        episode.title
+      }}</span>
+    </template>
+    <template #cell-images="{ item: episode }">
+      <span class="etable__num mono">
         {{ episode.imagesCount ? formatCount(episode.imagesCount, locale) : '—' }}
       </span>
-      <span role="cell">
-        <button
-          v-if="editable"
-          type="button"
-          class="etable__edit"
-          :aria-label="t('library.editEpisode')"
-          @click.stop="emit('edit', episode)"
-        >
-          <LIcon name="edit" :size="13" />
-        </button>
-      </span>
+    </template>
+    <template #actions="{ item: episode }">
+      <button
+        v-if="editable"
+        type="button"
+        class="etable__edit"
+        :aria-label="t('library.editEpisode')"
+        @click.stop="emit('edit', episode)"
+      >
+        <LIcon name="edit" :size="13" />
+      </button>
     </template>
     <template #empty>{{ t('library.noEpisodes') }}</template>
   </LTable>
@@ -71,6 +79,9 @@ const { t, locale } = useI18n()
 
 <style scoped>
 .etable__pic {
+  width: 100%;
+  min-width: 48px;
+  max-width: 80px;
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 4px;

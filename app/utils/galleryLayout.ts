@@ -1,3 +1,5 @@
+import type { ImageSortType } from '~/types/image'
+
 export const GALLERY_VIEWS = ['masonry', 'uniform', 'table'] as const
 export type GalleryView = (typeof GALLERY_VIEWS)[number]
 
@@ -8,7 +10,7 @@ export type TileShape = keyof typeof TILE_SHAPES
 export const LABEL_MODES = ['hover', 'always', 'never'] as const
 export type LabelMode = (typeof LABEL_MODES)[number]
 
-/** Columns of the table that can be hidden, in their order. */
+/** Columns of the table besides the picture itself. */
 export const TABLE_COLUMNS = [
   'series',
   'tags',
@@ -20,6 +22,13 @@ export const TABLE_COLUMNS = [
   'type',
 ] as const
 export type TableColumn = (typeof TABLE_COLUMNS)[number]
+
+export const COLUMN_SORTS: Partial<Record<TableColumn, ImageSortType>> = {
+  date: 'createdAt',
+  timecode: 'timestampSeconds',
+  dimensions: 'resolution',
+  fileSize: 'fileSize',
+}
 
 export interface GalleryLayout {
   view: GalleryView
@@ -33,7 +42,6 @@ export interface GalleryLayout {
   shape: TileShape
   labels: LabelMode
   rowHeight: number
-  columns: TableColumn[]
 }
 
 export const DEFAULT_LAYOUT: Readonly<GalleryLayout> = {
@@ -44,7 +52,6 @@ export const DEFAULT_LAYOUT: Readonly<GalleryLayout> = {
   shape: 'square',
   labels: 'hover',
   rowHeight: 64,
-  columns: ['series', 'date', 'dimensions', 'fileSize', 'type'],
 }
 
 export const LAYOUT_LIMITS = {
@@ -74,8 +81,5 @@ export function parseLayout(raw: unknown): GalleryLayout {
     shape: oneOf(from.shape, Object.keys(TILE_SHAPES) as TileShape[]) ?? DEFAULT_LAYOUT.shape,
     labels: oneOf(from.labels, LABEL_MODES) ?? DEFAULT_LAYOUT.labels,
     rowHeight: within(from.rowHeight, LAYOUT_LIMITS.rowHeight) ?? DEFAULT_LAYOUT.rowHeight,
-    columns: Array.isArray(from.columns)
-      ? TABLE_COLUMNS.filter((column) => (from.columns as unknown[]).includes(column))
-      : [...DEFAULT_LAYOUT.columns],
   }
 }

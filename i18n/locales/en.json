@@ -29,7 +29,10 @@
     "back": "Back",
     "loading": "Loading…",
     "remove": "Remove",
-    "andMore": "{names} and {n} more"
+    "andMore": "{names} and {n} more",
+    "less": "{what}: less",
+    "more": "{what}: more",
+    "reset": "Reset"
   },
   "state": {
     "loadingTitle": "Loading",
@@ -270,7 +273,8 @@
     "moveEpisodes": "Move episodes",
     "moveEpisodesHint": "Images move with their episodes. If a number is taken there, the episode becomes the next one.",
     "noOtherSeason": "There is no other season here.",
-    "episodesMoved": "Episodes moved: {n}"
+    "episodesMoved": "Episodes moved: {n}",
+    "frame": "Frame"
   },
   "gallery": {
     "title": "Gallery",
@@ -385,9 +389,8 @@
       "format": "Format",
       "type": "Type"
     },
-    "image": "IMAGE",
-    "noCharacters": "no characters",
-    "reset": "Reset"
+    "image": "Image",
+    "noCharacters": "no characters"
   },
   "image": {
     "breadcrumb": "Breadcrumb",
@@ -675,5 +678,11 @@
     "failed": "The neural network failed on {n} of {total} images. Their tags have not changed.",
     "notStarted": "Couldn't start detecting tags. Please try again.",
     "lost": "Lost the connection. Detection goes on; refresh the gallery later."
+  },
+  "table": {
+    "setup": "Set up columns",
+    "edgeHint": "Drag to resize. Double-click to fit the content.",
+    "fitAll": "Fit to content",
+    "reset": "Reset"
   }
 }

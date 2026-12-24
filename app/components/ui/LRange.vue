@@ -15,6 +15,13 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ 'update:modelValue': [number] }>()
 
+const { t } = useI18n()
+
+function move(direction: 1 | -1): void {
+  const next = props.modelValue + direction * props.step
+  emit('update:modelValue', Math.min(Math.max(next, props.min), props.max))
+}
+
 const filled = computed(() => {
   const span = props.max - props.min
   return span > 0 ? `${((props.modelValue - props.min) / span) * 100}%` : '100%'
@@ -22,45 +29,90 @@ const filled = computed(() => {
 </script>
 
 <template>
-  <label class="range">
-    <span class="range__head">
+  <div class="range">
+    <div class="range__head">
       <span class="range__label">{{ label }}</span>
       <span class="range__value mono">{{ display ?? modelValue }}</span>
-    </span>
-    <input
-      type="range"
-      class="range__input"
-      :min="min"
-      :max="max"
-      :step="step"
-      :value="modelValue"
-      :disabled="min >= max"
-      :style="{ '--filled': filled }"
-      @input="emit('update:modelValue', Number(($event.target as HTMLInputElement).value))"
-    />
-  </label>
+    </div>
+    <div class="range__row">
+      <button
+        type="button"
+        class="range__step"
+        :disabled="modelValue <= min"
+        :aria-label="t('common.less', { what: label })"
+        @click="move(-1)"
+      >
+        −
+      </button>
+      <input
+        type="range"
+        class="range__input"
+        :min="min"
+        :max="max"
+        :step="step"
+        :value="modelValue"
+        :disabled="min >= max"
+        :aria-label="label"
+        :style="{ '--filled': filled }"
+        @input="emit('update:modelValue', Number(($event.target as HTMLInputElement).value))"
+      />
+      <button
+        type="button"
+        class="range__step"
+        :disabled="modelValue >= max"
+        :aria-label="t('common.more', { what: label })"
+        @click="move(1)"
+      >
+        +
+      </button>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.range {
-  display: block;
-}
 .range__head {
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-bottom: 6px;
-  font-size: 12.5px;
+  margin-bottom: 8px;
+  font-size: 13px;
 }
 .range__label {
   color: var(--color-text2);
 }
 .range__value {
-  color: var(--color-muted);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.range__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.range__step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-s);
+  font-size: 16px;
+  line-height: 1;
+  color: var(--color-text2);
+  background: var(--color-surface2);
+}
+.range__step:hover:not(:disabled) {
+  background: var(--color-surface3);
+  color: var(--color-text);
+}
+.range__step:disabled {
+  opacity: 0.35;
 }
 .range__input {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 18px;
   margin: 0;
   appearance: none;

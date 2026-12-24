@@ -1,13 +1,16 @@
 <script setup lang="ts" generic="T">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import type { ViewportRect } from '~/composables/useMarqueeSelection'
+import { MIN_COLUMN, resizeColumns, type TableColumnDef } from '~/utils/tableColumns'
 
 // A table of any length. It is as long as its rows and scrolls with the page or with an element
 // around it; with a height of its own, as inside <SettingsShell fill>, it scrolls itself. The
 // column titles stay in view either way.
 //
-// Only the rows on the screen are rendered: there are thousands of tags. The "head" and "row"
-// slots are the cells, as many as there are columns.
+// Only the rows on the screen are rendered: there are thousands of tags. The cells are slots,
+// "cell-<key of the column>"; "actions" is a narrow cell at the end.
+//
+// The user arranges the columns: drags their edges and titles, and hides them in the menu.
 
 const props = withDefaults(
   defineProps<{
@@ -15,10 +18,11 @@ const props = withDefaults(
     itemKey: (item: T) => string | number
     /** Height of every row in px. */
     rowHeight: number
-    /** grid-template-columns of the titles and the rows. */
-    columns: string
-    /** The same for phones; hide the cells that do not fit with "stable__wide". */
-    columnsNarrow: string
+    /** What the arrangement of the columns is stored under. */
+    name: string
+    columns: TableColumnDef[]
+    /** The column that the rows are sorted by. */
+    sort?: { key: string; descending: boolean } | null
     /** Rows open with a click and get a checkbox on the left. */
     interactive?: boolean
     /** With false, no checkboxes: the rows only open. */
@@ -28,6 +32,7 @@ const props = withDefaults(
     loadingMore?: boolean
   }>(),
   {
+    sort: null,
     interactive: false,
     selectable: true,
     selectedIds: () => new Set(),
@@ -41,14 +46,18 @@ const emit = defineEmits<{
   /** The checkbox in the head: select all rows of the table, or none of them. */
   selectAll: [on: boolean]
   contextmenu: [item: T, event: MouseEvent]
+  sort: [key: string]
   loadMore: []
+}>()
+defineSlots<{
+  [cell: `cell-${string}`]: (props: { item: T }) => unknown
+  actions?: (props: { item: T }) => unknown
+  empty?: () => unknown
 }>()
 
 const { t } = useI18n()
 
 // ── Selection ────────────────────────────────────────────────────────────────
-const CHECK_COLUMN = '32px '
-
 const checks = computed(() => props.interactive && props.selectable)
 const selectedCount = computed(() =>
   props.selectedIds.size
@@ -146,6 +155,182 @@ function isInView(row: Element): boolean {
 }
 defineExpose({ hitTest, reveal })
 
+// ── Columns ──────────────────────────────────────────────────────────────────
+const CHECK_TRACK = '32px'
+const ACTIONS_TRACK = '36px'
+
+const { isMobile } = useBreakpoint()
+const arrangement = useTableColumns(
+  props.name,
+  computed(() => props.columns),
+)
+// A phone has room for a few columns only, and those are given.
+const shown = computed(() =>
+  isMobile.value
+    ? props.columns.filter((column) => column.narrow)
+    : arrangement.ordered.value.filter(arrangement.isShown),
+)
+
+/** Widths while an edge is dragged. */
+const draft = ref<Record<string, number>>({})
+function widthOf(column: TableColumnDef): number | undefined {
+  return draft.value[column.key] ?? arrangement.setting.value.widths[column.key] ?? column.width
+}
+function minOf(column: TableColumnDef): number {
+  return column.min ?? MIN_COLUMN
+}
+// With no column left that takes the free room, an empty one does.
+const hasFiller = computed(
+  () => !isMobile.value && shown.value.every((column) => widthOf(column) !== undefined),
+)
+function tracks(widths: Record<string, number | string> = {}): string {
+  const list = shown.value.map((column) => {
+    if (isMobile.value) return column.narrow
+    const width = widths[column.key] ?? widthOf(column)
+    if (typeof width === 'string') return width
+    // In a narrower window they give way down to their minimum.
+    return `minmax(${minOf(column)}px, ${width === undefined ? `${column.grow ?? 1}fr` : `${width}px`})`
+  })
+  return [checks.value && CHECK_TRACK, ...list, hasFiller.value && 'minmax(0, 1fr)', ACTIONS_TRACK]
+    .filter(Boolean)
+    .join(' ')
+}
+
+const head = ref<HTMLElement | null>(null)
+function headCell(key: string): HTMLElement | null {
+  return head.value?.querySelector<HTMLElement>(`[data-column="${key}"]`) ?? null
+}
+const widthNow = (el: Element | null | undefined): number => el?.getBoundingClientRect().width ?? 0
+
+/** Follows a pressed pointer until it is let go; Escape and the like cancel. */
+function follow(
+  onMove: (event: PointerEvent) => void,
+  onEnd: (completed: boolean, event?: PointerEvent) => void,
+): void {
+  const controller = new AbortController()
+  const { signal } = controller
+  const finish = (completed: boolean, event?: PointerEvent): void => {
+    if (signal.aborted) return
+    controller.abort()
+    onEnd(completed, event)
+  }
+  window.addEventListener('pointermove', onMove, { signal })
+  window.addEventListener('pointerup', (event) => finish(true, event), { signal })
+  window.addEventListener('pointercancel', () => finish(false), { signal })
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      finish(false)
+    },
+    { signal, capture: true },
+  )
+  stopFollowing = () => finish(false)
+}
+let stopFollowing = (): void => {}
+onUnmounted(() => stopFollowing())
+
+const resizing = ref<string | null>(null)
+async function onEdgeDown(column: TableColumnDef, event: PointerEvent): Promise<void> {
+  if (event.button !== 0 || resizing.value) return
+  event.preventDefault()
+  const startX = event.clientX
+  const list = [...shown.value]
+  const index = list.indexOf(column)
+  const start = list.map((other) => widthNow(headCell(other.key)))
+  const mins = list.map(minOf)
+  const flexible = list.map((other) => other !== column && widthOf(other) === undefined)
+  const spare =
+    widthNow(head.value?.querySelector('.stable__filler')) +
+    list.reduce((sum, _, i) => sum + (flexible[i] ? Math.max(start[i]! - mins[i]!, 0) : 0), 0)
+
+  const fixed = (widths: number[]): Record<string, number> =>
+    Object.fromEntries(list.flatMap((other, i) => (flexible[i] ? [] : [[other.key, widths[i]!]])))
+  let widths = start
+  resizing.value = column.key
+  // As they are now: the dragged column may have been a flexible one.
+  draft.value = fixed(start)
+
+  follow(
+    (move) => {
+      widths = resizeColumns(start, mins, flexible, index, move.clientX - startX, spare)
+      // Past Vue: it would render every row for each step.
+      root.value?.style.setProperty('--cols', tracks(fixed(widths)))
+    },
+    (completed) => {
+      if (completed && widths !== start) {
+        const changed = list.filter((_, i) => i === index || widths[i] !== start[i])
+        arrangement.setWidths(
+          Object.fromEntries(changed.map((other) => [other.key, widths[list.indexOf(other)]!])),
+        )
+      }
+      draft.value = {}
+      resizing.value = null
+      root.value?.style.setProperty('--cols', tracks())
+    },
+  )
+}
+
+/** As wide as the longest of what is on the screen. */
+function fit(columns: TableColumnDef[]): void {
+  const el = root.value
+  if (!el) return
+  const widths: Record<string, number> = {}
+  for (const column of columns) {
+    el.style.setProperty('--cols', tracks({ [column.key]: 'max-content' }))
+    const cells = [...el.querySelectorAll(`[data-column="${column.key}"]`)]
+    widths[column.key] = Math.max(Math.ceil(Math.max(...cells.map(widthNow))), minOf(column))
+  }
+  el.style.setProperty('--cols', tracks())
+  arrangement.setWidths(widths)
+}
+
+const moving = ref<string | null>(null)
+/** Where the moved column would go: before this one, or null for the end. */
+const target = ref<string | null>(null)
+const MOVE_THRESHOLD = 6
+function onTitleDown(column: TableColumnDef, event: PointerEvent): void {
+  // A finger scrolls the page.
+  if (event.button !== 0 || event.pointerType === 'touch' || isMobile.value) return
+  const startX = event.clientX
+  follow(
+    (move) => {
+      if (!moving.value && Math.abs(move.clientX - startX) < MOVE_THRESHOLD) return
+      moving.value = column.key
+      const next = shown.value.find((other) => {
+        const box = headCell(other.key)!.getBoundingClientRect()
+        return move.clientX < box.left + box.width / 2
+      })
+      target.value = next?.key ?? null
+    },
+    (completed) => {
+      if (!moving.value) return
+      if (completed) {
+        arrangement.move(moving.value, target.value)
+        // The click that follows would sort.
+        window.addEventListener('click', swallow, { capture: true })
+        setTimeout(() => window.removeEventListener('click', swallow, { capture: true }))
+      }
+      moving.value = null
+    },
+  )
+}
+function swallow(event: MouseEvent): void {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+const menu = ref({ open: false, x: 0, y: 0 })
+function openMenu(event: MouseEvent): void {
+  if (isMobile.value) return
+  event.preventDefault()
+  menu.value = { open: true, x: event.clientX, y: event.clientY }
+}
+function closeMenu(): void {
+  menu.value = { ...menu.value, open: false }
+}
+
 // ── Loading more ─────────────────────────────────────────────────────────────
 // Reaches up from the end of the rows, so that the next ones load before the end is in view.
 const sentinel = ref<HTMLElement | null>(null)
@@ -162,12 +347,10 @@ useLoadMore(
     class="stable"
     role="table"
     :aria-rowcount="hasMore ? -1 : items.length + 1"
-    :style="{
-      '--cols': (checks ? CHECK_COLUMN : '') + columns,
-      '--cols-narrow': (checks ? CHECK_COLUMN : '') + columnsNarrow,
-    }"
+    :class="{ 'stable--resizing': resizing, 'stable--moving': moving }"
+    :style="{ '--cols': tracks() }"
   >
-    <div class="stable__head mono" role="row">
+    <div ref="head" class="stable__head mono" role="row" @contextmenu="openMenu">
       <span v-if="checks" role="columnheader">
         <button
           type="button"
@@ -184,7 +367,63 @@ useLoadMore(
           </span>
         </button>
       </span>
-      <slot name="head" />
+      <span
+        v-for="column in shown"
+        :key="column.key"
+        role="columnheader"
+        class="stable__title"
+        :class="{
+          'stable__title--moving': moving === column.key,
+          'stable__title--target': moving && target === column.key,
+          'stable__title--end': moving && target === null && column === shown.at(-1),
+        }"
+        :data-column="column.key"
+        :aria-sort="
+          sort?.key !== column.key ? undefined : sort.descending ? 'descending' : 'ascending'
+        "
+        @pointerdown="onTitleDown(column, $event)"
+      >
+        <button
+          v-if="column.sortable"
+          type="button"
+          class="stable__sort mono"
+          :class="{ 'stable__sort--on': sort?.key === column.key }"
+          :title="column.label"
+          @click="emit('sort', column.key)"
+        >
+          <span class="stable__label">{{ column.label }}</span>
+          <LIcon
+            v-if="sort?.key === column.key"
+            :name="sort.descending ? 'arrowDown' : 'arrowUp'"
+            :size="11"
+            :stroke="2"
+          />
+        </button>
+        <span v-else class="stable__label" :title="column.label">{{ column.label }}</span>
+        <span
+          v-if="!isMobile"
+          class="stable__edge"
+          :class="{ 'stable__edge--on': resizing === column.key }"
+          :title="t('table.edgeHint')"
+          @pointerdown.stop="onEdgeDown(column, $event)"
+          @click.stop
+          @dblclick.stop="fit([column])"
+        />
+      </span>
+      <span v-if="hasFiller" class="stable__filler" />
+      <span>
+        <button
+          v-if="!isMobile"
+          type="button"
+          class="stable__setup"
+          :aria-label="t('table.setup')"
+          :title="t('table.setup')"
+          aria-haspopup="menu"
+          @click="openMenu"
+        >
+          <LIcon name="sliders" :size="13" />
+        </button>
+      </span>
     </div>
     <div
       ref="body"
@@ -223,12 +462,47 @@ useLoadMore(
             </span>
           </button>
         </span>
-        <slot name="row" :item="item" />
+        <span
+          v-for="column in shown"
+          :key="column.key"
+          class="stable__cell"
+          role="cell"
+          :data-column="column.key"
+        >
+          <slot :name="`cell-${column.key}`" :item="item" />
+        </span>
+        <span v-if="hasFiller" />
+        <span role="cell"><slot name="actions" :item="item" /></span>
       </div>
     </div>
     <div v-if="items.length === 0" class="stable__empty"><slot name="empty" /></div>
     <div v-if="loadingMore" class="stable__more" role="status"><LSpinner :size="18" /></div>
     <span v-if="hasMore" ref="sentinel" class="stable__sentinel" aria-hidden="true" />
+
+    <LContextMenu :open="menu.open" :x="menu.x" :y="menu.y" @close="closeMenu">
+      <button
+        v-for="column in arrangement.ordered.value"
+        :key="column.key"
+        type="button"
+        class="stable__option"
+        role="menuitemcheckbox"
+        :aria-checked="arrangement.isShown(column)"
+        :disabled="column.required"
+        @click="arrangement.toggle(column)"
+      >
+        <span class="stable__box" :class="{ 'stable__box--on': arrangement.isShown(column) }">
+          <LIcon v-if="arrangement.isShown(column)" name="check" :size="12" :stroke="2.5" />
+        </span>
+        {{ column.label }}
+      </button>
+      <LMenuDivider />
+      <LMenuItem icon="expand" @select="(closeMenu(), fit(shown))">{{
+        t('table.fitAll')
+      }}</LMenuItem>
+      <LMenuItem icon="refresh" @select="(closeMenu(), arrangement.reset())">{{
+        t('table.reset')
+      }}</LMenuItem>
+    </LContextMenu>
   </div>
 </template>
 
@@ -261,6 +535,132 @@ useLoadMore(
   letter-spacing: 1px;
   text-transform: uppercase;
   background: var(--color-bg);
+}
+/* Titles: a drag of the text moves the column, a drag of the edge resizes it. */
+.stable__title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  user-select: none;
+}
+.stable__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stable__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 0;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+.stable__sort > svg {
+  flex-shrink: 0;
+}
+.stable__sort:hover,
+.stable__sort--on {
+  color: var(--color-text);
+}
+/* In the gap between two columns. */
+.stable__edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--space-3) / -2 - 6px);
+  z-index: 1;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.stable__edge::after {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 5px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-border-hi);
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.stable__head:hover .stable__edge::after {
+  opacity: 1;
+}
+.stable__edge:hover::after,
+.stable__edge--on::after {
+  top: 4px;
+  bottom: 4px;
+  background: var(--color-accent);
+  opacity: 1;
+}
+.stable--resizing,
+.stable--resizing * {
+  cursor: col-resize !important;
+}
+.stable--moving,
+.stable--moving * {
+  cursor: grabbing !important;
+}
+.stable__title--moving {
+  opacity: 0.4;
+}
+.stable__title--target::before,
+.stable__title--end::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: calc(var(--space-3) / -2 - 1px);
+  width: 2px;
+  background: var(--color-accent);
+}
+.stable__title--end::before {
+  left: auto;
+  right: calc(var(--space-3) / -2 - 1px);
+}
+.stable__setup {
+  display: inline-flex;
+  padding: 9px;
+  margin: 0 -4px;
+  color: var(--color-muted);
+}
+.stable__setup:hover {
+  color: var(--color-text);
+}
+.stable__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-s);
+  font-size: 13px;
+  text-align: left;
+  color: var(--color-text2);
+}
+.stable__option::first-letter {
+  text-transform: uppercase;
+}
+.stable__option:hover:not(:disabled) {
+  background: var(--color-surface2);
+  color: var(--color-text);
+}
+.stable__option:disabled {
+  opacity: 0.5;
+}
+.stable__cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
 }
 .stable__row {
   font-size: 13px;
@@ -345,11 +745,7 @@ useLoadMore(
 @media (max-width: 768px) {
   .stable__head,
   .stable__row {
-    grid-template-columns: var(--cols-narrow);
     padding: 0 12px;
-  }
-  .stable__wide {
-    display: none !important;
   }
 }
 </style>

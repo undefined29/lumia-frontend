@@ -29,7 +29,10 @@
     "back": "Zurück",
     "loading": "Wird geladen…",
     "remove": "Entfernen",
-    "andMore": "{names} und {n} weitere"
+    "andMore": "{names} und {n} weitere",
+    "less": "{what}: weniger",
+    "more": "{what}: mehr",
+    "reset": "Zurücksetzen"
   },
   "state": {
     "loadingTitle": "Wird geladen",
@@ -270,7 +273,8 @@
     "moveEpisodes": "Episoden verschieben",
     "moveEpisodesHint": "Bilder ziehen mit um. Ist eine Nummer dort vergeben, wird die Episode zur nächsten.",
     "noOtherSeason": "Hier gibt es keine andere Staffel.",
-    "episodesMoved": "Episoden verschoben: {n}"
+    "episodesMoved": "Episoden verschoben: {n}",
+    "frame": "Bild"
   },
   "gallery": {
     "title": "Galerie",
@@ -369,7 +373,7 @@
     },
     "labels": "Beschriftung",
     "labelModes": {
-      "hover": "Beim Überfahren",
+      "hover": "Hover",
       "always": "Immer",
       "never": "Nie"
     },
@@ -385,9 +389,8 @@
       "format": "Format",
       "type": "Typ"
     },
-    "image": "BILD",
-    "noCharacters": "keine Charaktere",
-    "reset": "Zurücksetzen"
+    "image": "Bild",
+    "noCharacters": "keine Charaktere"
   },
   "image": {
     "breadcrumb": "Brotkrümel",
@@ -675,5 +678,11 @@
     "failed": "Das neuronale Netz ist bei {n} von {total} Bildern gescheitert. Ihre Tags sind unverändert.",
     "notStarted": "Die Erkennung konnte nicht gestartet werden. Versuche es erneut.",
     "lost": "Verbindung verloren. Die Erkennung läuft weiter; aktualisiere die Galerie später."
+  },
+  "table": {
+    "setup": "Spalten einrichten",
+    "edgeHint": "Ziehen zum Ändern der Breite. Doppelklick passt sie an den Inhalt an.",
+    "fitAll": "An Inhalt anpassen",
+    "reset": "Zurücksetzen"
   }
 }

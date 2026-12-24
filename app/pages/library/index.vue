@@ -66,7 +66,13 @@ const VIEWS = computed(() => [
   { value: 'cards' as const, icon: 'grid', label: t('library.viewCards') },
   { value: 'table' as const, icon: 'list', label: t('library.viewTable') },
 ])
-const shapes = Object.keys(CARD_SHAPES) as CardShape[]
+const shapes = computed(() =>
+  (Object.keys(CARD_SHAPES) as CardShape[]).map((value) => ({
+    value,
+    label: t(`library.shapes.${value}`),
+    aspect: CARD_SHAPES[value],
+  })),
+)
 
 const gridHost = ref<HTMLElement | null>(null)
 const gridWidth = ref(0)
@@ -322,7 +328,11 @@ useSeoMeta({
           />
         </template>
         <template #menu>
-          <div class="library__look">
+          <LLookPanel
+            :title="t('library.viewCards')"
+            :changed="layout.cardWidth !== null || layout.shape !== 'wide'"
+            @reset="change({ cardWidth: null, shape: 'wide' })"
+          >
             <LRange
               :model-value="columns"
               :min="1"
@@ -330,23 +340,13 @@ useSeoMeta({
               :label="t('library.perRow')"
               @update:model-value="setPerRow"
             />
-            <div>
-              <div class="library__look-label">{{ t('library.shape') }}</div>
-              <div class="library__shapes">
-                <button
-                  v-for="shape in shapes"
-                  :key="shape"
-                  type="button"
-                  class="pill"
-                  :class="{ 'pill--active': layout.shape === shape }"
-                  :aria-pressed="layout.shape === shape"
-                  @click="change({ shape, cardWidth: null })"
-                >
-                  {{ t(`library.shapes.${shape}`) }}
-                </button>
-              </div>
-            </div>
-          </div>
+            <LChoice
+              :model-value="layout.shape"
+              :options="shapes"
+              :label="t('library.shape')"
+              @update:model-value="change({ shape: $event, cardWidth: null })"
+            />
+          </LLookPanel>
         </template>
       </LDropdown>
     </div>
@@ -553,22 +553,6 @@ useSeoMeta({
 .library__skeleton {
   aspect-ratio: var(--aspect);
   height: auto !important;
-}
-.library__look {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  width: 240px;
-  padding: 10px;
-}
-.library__look-label {
-  margin-bottom: var(--space-2);
-  font-size: 12.5px;
-  color: var(--color-text2);
-}
-.library__shapes {
-  display: flex;
-  gap: 6px;
 }
 .library__empty {
   display: flex;

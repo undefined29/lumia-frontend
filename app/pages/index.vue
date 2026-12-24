@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import { useInfiniteList } from '~/composables/useInfiniteList'
 import { useBreakpoint } from '~/composables/useBreakpoint'
 import { useGallerySelection } from '~/composables/useGallerySelection'
@@ -295,15 +295,38 @@ function scrollToTop(): void {
   bodyRef.value?.scrollTo({ top: 0, behavior: reducedMotion.value ? 'auto' : 'smooth' })
 }
 
-const batchTagsOpen = ref(false)
-const assignEpisodeOpen = ref(false)
-const batchSaving = ref(false)
+// ── Actions for the selected ─────────────────────────────────────────────────
+const { canManageAnime, canEditOthersTags, canAssignOthersEpisodes, canDeleteOthersImages } =
+  usePermissions()
+const userStore = useUserStore()
 
-const selectedIdList = computed(() => [...selection.selected.value])
-
+const selectedIds = computed(() => [...selection.selected.value])
 const selectedImages = computed<ImageView[]>(() =>
   images.value.filter((img) => selection.selected.value.has(img.id)),
 )
+// As on the page of an image: one's own may always be changed.
+const allOwn = computed(() =>
+  selectedImages.value.every((img) => img.authorId === userStore.currentUser?.id),
+)
+const canTags = computed(() => allOwn.value || canEditOthersTags.value)
+const canSource = computed(() => allOwn.value || canAssignOthersEpisodes.value)
+const canDelete = computed(() => allOwn.value || canDeleteOthersImages.value)
+
+const { running, run } = useBatch(selection)
+
+/** Only for the images that are not that way yet; the others count as done. */
+async function runWhere(
+  needed: (image: ImageView) => boolean,
+  job: (id: string) => Promise<unknown>,
+  message: (n: number) => string,
+): Promise<string[]> {
+  const todo = selectedImages.value.filter(needed).map((img) => img.id)
+  selection.removeMany(selectedIds.value.filter((id) => !todo.includes(id)))
+  return run(todo, job, message)
+}
+
+const batchTagsOpen = ref(false)
+const assignEpisodeOpen = ref(false)
 
 const commonSelectedTags = computed<TagView[]>(() => {
   const [first, ...rest] = selectedImages.value
@@ -314,35 +337,127 @@ const commonSelectedTags = computed<TagView[]>(() => {
 })
 
 async function onBatchTags(payload: { add: PatchTagAdd[]; remove: string[] }): Promise<void> {
-  if (!payload.add.length && !payload.remove.length) {
-    batchTagsOpen.value = false
-    return
-  }
-  batchSaving.value = true
-  try {
-    await Promise.allSettled(selectedIdList.value.map((id) => api.patchImageTags(id, payload)))
+  if (payload.add.length || payload.remove.length) {
+    await run(
+      selectedIds.value,
+      (id) => api.patchImageTags(id, payload),
+      (n) => t('selection.tagsApplied', { n }),
+    )
     await refreshList()
-    batchTagsOpen.value = false
-    selection.clear()
-  } finally {
-    batchSaving.value = false
   }
+  batchTagsOpen.value = false
 }
 
 async function onAssignEpisode(payload: { episodeId: string }): Promise<void> {
-  batchSaving.value = true
+  await run(
+    selectedIds.value,
+    (id) => api.updateImage(id, { episodeId: payload.episodeId, sourceType: 'screenshot' }),
+    (n) => t('selection.markedScreenshot', { n }),
+  )
+  await refreshList()
+  assignEpisodeOpen.value = false
+}
+
+const allFavorite = computed(() => selectedImages.value.every((img) => img.favorite))
+const favoriteLabel = computed(() =>
+  t(allFavorite.value ? 'selection.removeFavorite' : 'selection.addFavorite'),
+)
+async function onBatchFavorite(): Promise<void> {
+  const next = !allFavorite.value
+  const done = await runWhere(
+    (img) => img.favorite !== next,
+    (id) => api.setFavorite(id, next),
+    (n) => t(next ? 'selection.favoriteAdded' : 'selection.favoriteRemoved', { n }),
+  )
+  list.items.value = list.items.value.map((img) =>
+    done.includes(img.id) ? { ...img, favorite: next } : img,
+  )
+}
+
+const linkedCount = computed(() => selectedImages.value.filter((img) => img.episodeId).length)
+const hasScreenshots = computed(() =>
+  selectedImages.value.some((img) => img.sourceType !== 'fanart'),
+)
+const hasFanart = computed(() =>
+  selectedImages.value.some((img) => img.sourceType !== 'screenshot'),
+)
+
+async function unlink(): Promise<void> {
+  await runWhere(
+    (img) => !!img.episodeId,
+    (id) => api.updateImage(id, { episodeId: null }),
+    (n) => t('selection.unlinked', { n }),
+  )
+  await refreshList()
+}
+// Fanart belongs to no episode: the link would stay, invisible.
+async function markFanart(): Promise<void> {
+  await runWhere(
+    (img) => img.sourceType !== 'fanart' || !!img.episodeId,
+    (id) => api.updateImage(id, { sourceType: 'fanart', episodeId: null }),
+    (n) => t('selection.markedFanart', { n }),
+  )
+  await refreshList()
+}
+async function markScreenshot(): Promise<void> {
+  await runWhere(
+    (img) => img.sourceType !== 'screenshot',
+    (id) => api.updateImage(id, { sourceType: 'screenshot' }),
+    (n) => t('selection.markedScreenshot', { n }),
+  )
+  await refreshList()
+}
+
+const { downloading, download } = useDownload()
+
+// ── Questions before what is hard to undo ────────────────────────────────────
+interface Question {
+  title: string
+  body: string
+  label: string
+  act: () => Promise<void>
+}
+const question = shallowRef<Question | null>(null)
+const questionOpen = ref(false)
+
+function ask(next: Question): void {
+  question.value = next
+  questionOpen.value = true
+}
+async function onConfirmed(): Promise<void> {
   try {
-    await Promise.allSettled(
-      selectedIdList.value.map((id) =>
-        api.updateImage(id, { episodeId: payload.episodeId, sourceType: 'screenshot' }),
-      ),
-    )
-    await refreshList()
-    assignEpisodeOpen.value = false
-    selection.clear()
+    await question.value?.act()
   } finally {
-    batchSaving.value = false
+    questionOpen.value = false
   }
+}
+
+function askUnlink(act: () => Promise<void>): void {
+  const n = linkedCount.value
+  if (!n) return void act()
+  ask({
+    title: t('selection.unlinkTitle', { n }, n),
+    body: t('selection.unlinkBody'),
+    label: t('selection.unlink'),
+    act,
+  })
+}
+function askDelete(ids: string[]): void {
+  if (!ids.length) return
+  ask({
+    title: t('selection.deleteTitle', { n: ids.length }, ids.length),
+    body: t('selection.deleteBody'),
+    label: t('common.delete'),
+    act: async () => {
+      const done = await run(
+        ids,
+        (id) => api.deleteImage(id),
+        (n) => t('selection.imagesDeleted', { n }),
+      )
+      list.items.value = list.items.value.filter((img) => !done.includes(img.id))
+      void refreshTotalImages()
+    },
+  })
 }
 
 // Guard against click jitter: ignore a new toggle for an image while its request is in flight.
@@ -369,8 +484,6 @@ async function onToggleFavorite(id: string, next: boolean): Promise<void> {
   }
 }
 
-const { canManageAnime, canEditOthersTags, canAssignOthersEpisodes, canDeleteOthersImages } =
-  usePermissions()
 const assignModals = ref<{
   openSetAvatar: (image: ImageView) => void
   openSetCover: (image: ImageView) => void
@@ -399,35 +512,9 @@ function ctxSetCover(): void {
   closeCtxMenu()
 }
 
-const deleteIds = ref<string[]>([])
-const deleteConfirmOpen = ref(false)
-const deleting = ref(false)
-
-function askDeleteSelected(): void {
-  deleteIds.value = [...selection.selected.value]
-  if (deleteIds.value.length) deleteConfirmOpen.value = true
-}
 function ctxDelete(): void {
-  if (ctxMenu.value.image) {
-    deleteIds.value = [ctxMenu.value.image.id]
-    deleteConfirmOpen.value = true
-  }
+  if (ctxMenu.value.image) askDelete([ctxMenu.value.image.id])
   closeCtxMenu()
-}
-async function confirmDelete(): Promise<void> {
-  const ids = deleteIds.value
-  if (!ids.length) return
-  deleting.value = true
-  try {
-    const results = await Promise.allSettled(ids.map((id) => api.deleteImage(id)))
-    const deleted = new Set(ids.filter((_, i) => results[i]!.status === 'fulfilled'))
-    list.items.value = list.items.value.filter((img) => !deleted.has(img.id))
-    selection.clear()
-    deleteConfirmOpen.value = false
-    void refreshTotalImages()
-  } finally {
-    deleting.value = false
-  }
 }
 </script>
 
@@ -518,18 +605,96 @@ async function confirmDelete(): Promise<void> {
         />
       </div>
 
-      <GallerySelectionBar
+      <LSelectionBar
         :count="selection.count.value"
         :total="images.length"
-        :can-tags="canEditOthersTags"
-        :can-episode="canAssignOthersEpisodes"
-        :can-delete="canDeleteOthersImages"
         @select-all="onSelectAll"
         @clear="selection.clear()"
-        @assign-tags="batchTagsOpen = true"
-        @assign-episode="assignEpisodeOpen = true"
-        @delete="askDeleteSelected"
-      />
+      >
+        <LSelectionAction
+          v-if="canTags"
+          icon="edit"
+          :label="t('selection.assignTags')"
+          @click="batchTagsOpen = true"
+        />
+        <template v-if="!isMobile">
+          <LSelectionAction
+            v-if="canSource"
+            icon="film"
+            :label="t('selection.assignEpisode')"
+            @click="assignEpisodeOpen = true"
+          />
+          <LSelectionAction
+            icon="star"
+            secondary
+            :label="favoriteLabel"
+            :loading="running"
+            @click="onBatchFavorite"
+          />
+          <LSelectionAction
+            icon="download"
+            secondary
+            :label="t('selection.download')"
+            :loading="downloading"
+            @click="download(selectedImages)"
+          />
+        </template>
+        <LDropdown v-if="isMobile || canSource" align="right">
+          <template #trigger="{ toggle, open }">
+            <LSelectionAction
+              icon="more"
+              secondary
+              :label="t('selection.more')"
+              :aria-expanded="open"
+              @click="toggle"
+            />
+          </template>
+          <template #menu="{ close }">
+            <!-- What does not fit in the bar on a phone. -->
+            <template v-if="isMobile">
+              <LMenuItem
+                v-if="canSource"
+                icon="film"
+                @select="(close(), (assignEpisodeOpen = true))"
+              >
+                {{ t('selection.assignEpisode') }}
+              </LMenuItem>
+              <LMenuItem icon="star" @select="(close(), onBatchFavorite())">
+                {{ favoriteLabel }}
+              </LMenuItem>
+              <LMenuItem
+                icon="download"
+                :disabled="downloading"
+                @select="(close(), download(selectedImages))"
+              >
+                {{ t('selection.download') }}
+              </LMenuItem>
+            </template>
+            <template v-if="canSource">
+              <LMenuItem v-if="linkedCount" icon="unlink" @select="(close(), askUnlink(unlink))">
+                {{ t('selection.unlink') }}
+              </LMenuItem>
+              <LMenuItem
+                v-if="hasScreenshots"
+                icon="picture"
+                @select="(close(), askUnlink(markFanart))"
+              >
+                {{ t('selection.markFanart') }}
+              </LMenuItem>
+              <LMenuItem v-if="hasFanart" icon="film" @select="(close(), markScreenshot())">
+                {{ t('selection.markScreenshot') }}
+              </LMenuItem>
+            </template>
+          </template>
+        </LDropdown>
+        <LSelectionAction
+          v-if="canDelete"
+          icon="trash"
+          danger
+          :label="t('selection.delete')"
+          @click="askDelete(selectedIds)"
+        />
+      </LSelectionBar>
 
       <LContextMenu :open="ctxMenu.open" :x="ctxMenu.x" :y="ctxMenu.y" @close="closeCtxMenu">
         <LMenuItem icon="user" @select="ctxSetAvatar">{{ t('selection.setAvatar') }}</LMenuItem>
@@ -555,28 +720,28 @@ async function confirmDelete(): Promise<void> {
       :open="batchTagsOpen"
       :count="selection.count.value"
       :common-tags="commonSelectedTags"
-      :saving="batchSaving"
+      :saving="running"
       @save="onBatchTags"
       @close="batchTagsOpen = false"
     />
     <AssignEpisodeModal
       :open="assignEpisodeOpen"
       :count="selection.count.value"
-      :saving="batchSaving"
+      :saving="running"
       @save="onAssignEpisode"
       @close="assignEpisodeOpen = false"
     />
     <ImageAssignModals ref="assignModals" />
 
     <LConfirm
-      :open="deleteConfirmOpen"
-      :title="t('selection.deleteTitle', { n: deleteIds.length }, deleteIds.length)"
-      :body="t('selection.deleteBody')"
-      :confirm-label="t('common.delete')"
+      :open="questionOpen"
+      :title="question?.title ?? ''"
+      :body="question?.body"
+      :confirm-label="question?.label"
       danger
-      :loading="deleting"
-      @confirm="confirmDelete"
-      @cancel="deleteConfirmOpen = false"
+      :loading="running"
+      @confirm="onConfirmed"
+      @cancel="questionOpen = false"
     />
   </div>
 </template>

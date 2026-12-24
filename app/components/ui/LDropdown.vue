@@ -65,7 +65,10 @@ function onDocClick(e: MouseEvent): void {
   close()
 }
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape') close()
+  if (e.key !== 'Escape' || !open.value) return
+  // Only the menu: on the window Esc also clears selections.
+  e.stopPropagation()
+  close()
 }
 function onReposition(): void {
   if (open.value) updatePosition()

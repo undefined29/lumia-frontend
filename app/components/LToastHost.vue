@@ -22,6 +22,9 @@ const TONE_VAR: Record<ToastTone, string> = {
         role="status"
       >
         <span class="toast__message">{{ toast.message }}</span>
+        <button v-if="toast.action" type="button" class="toast__action" @click="toast.action.run()">
+          {{ toast.action.label }}
+        </button>
         <button type="button" class="toast__close" aria-label="Dismiss" @click="dismiss(toast.id)">
           <LIcon name="x" :size="14" />
         </button>
@@ -59,6 +62,17 @@ const TONE_VAR: Record<ToastTone, string> = {
   font-size: 13px;
   line-height: 1.4;
   color: var(--color-text);
+}
+.toast__action {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-accent-text);
+  border-radius: var(--radius-s);
+}
+.toast__action:hover {
+  background: var(--color-surface2);
 }
 .toast__close {
   flex-shrink: 0;

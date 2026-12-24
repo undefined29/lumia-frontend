@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import type { TagCategory } from '~/types/tag'
-import type { TagView, CharacterView } from '~/types/view'
+import type { CharacterEdit, CharacterView, TagView } from '~/types/view'
 import type { PatchTagAdd } from '~/types/image'
 import { orderedTagGroups } from '~/utils/tags'
 import { hueStageBackdrop, hueFromId } from '~/utils/hue'
@@ -411,34 +411,18 @@ function closeCharacter(): void {
   character.value = null
 }
 
-async function saveCharacter(payload: {
-  displayName: string
-  tagName: string
-  color: string | null | undefined
-}): Promise<void> {
+const characterEdit = useCharacterEdit()
+
+async function saveCharacter(edit: CharacterEdit): Promise<void> {
   const target = character.value
   closeCharacter()
-  if (!target) return
-  try {
-    const tasks: Promise<unknown>[] = []
-    if (target.id && payload.displayName !== target.displayName) {
-      tasks.push(api.updateCharacter(target.id, { name: payload.displayName }))
-    }
-    const tagPatch: { name?: string; colorOverride?: string | null } = {}
-    if (payload.tagName !== target.tagName) tagPatch.name = payload.tagName
-    if (payload.color !== target.color) tagPatch.colorOverride = payload.color
-    if (target.tagId && (tagPatch.name !== undefined || tagPatch.colorOverride !== undefined)) {
-      tasks.push(api.updateTag(target.tagId, tagPatch))
-    }
-    if (tasks.length) {
-      await Promise.all(tasks)
-      await refresh()
-    }
-  } catch {}
+  if (target && (await characterEdit.save(target, edit))) await refresh()
 }
 
 function deleteCharacter(): void {
+  const target = character.value
   closeCharacter()
+  if (target) void characterEdit.remove(target)
 }
 
 function onTagClick(tag: TagView, event: MouseEvent): void {
@@ -529,29 +513,12 @@ async function toggleFavorite(event: MouseEvent): Promise<void> {
   }
 }
 
-const downloading = ref(false)
+const { downloading, download } = useDownload()
 async function downloadImage(): Promise<void> {
   const current = view.value
-  if (!current?.url || downloading.value) return
-  downloading.value = true
-  const filename = `lumia-${current.id}.${current.format}`
-  try {
-    const res = await fetch(current.url)
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const blob = await res.blob()
-    const objectUrl = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = objectUrl
-    anchor.download = filename
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    URL.revokeObjectURL(objectUrl)
-  } catch {
-    window.open(current.url, '_blank', 'noopener')
-  } finally {
-    downloading.value = false
-  }
+  if (!current?.url) return
+  const failed = await download([current])
+  if (failed.length) window.open(current.url, '_blank', 'noopener')
 }
 
 const deleteOpen = ref(false)

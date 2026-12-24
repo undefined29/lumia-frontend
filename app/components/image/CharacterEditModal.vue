@@ -65,7 +65,6 @@ function onSave(): void {
     @submit="onSave"
   >
     <header class="ce__head">
-      <span class="ce__dot" />
       <span id="chareditor-title" class="ce__eyebrow mono">{{ t('charEdit.title') }}</span>
       <span class="ce__spacer" />
       <button
@@ -151,18 +150,10 @@ function onSave(): void {
   padding: 16px 22px;
   border-bottom: 1px solid var(--color-border);
 }
-.ce__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--cat-character);
-  box-shadow: 0 0 8px var(--cat-character);
-}
 .ce__eyebrow {
   font-size: 10.5px;
   letter-spacing: 1.2px;
   text-transform: uppercase;
-  color: var(--cat-character);
 }
 .ce__spacer {
   flex: 1;

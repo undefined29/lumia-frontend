@@ -438,7 +438,8 @@
     "imageNotCopied": "Das Bild konnte nicht kopiert werden",
     "episodeFrames": "BILDER DER EPISODE",
     "framesBack": "Frühere Bilder",
-    "framesForward": "Spätere Bilder"
+    "framesForward": "Spätere Bilder",
+    "framesPosition": "Stelle in der Episode"
   },
   "tagEdit": {
     "title": "Tag bearbeiten",

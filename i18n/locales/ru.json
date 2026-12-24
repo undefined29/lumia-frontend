@@ -438,7 +438,8 @@
     "imageNotCopied": "Не получилось скопировать картинку",
     "episodeFrames": "КАДРЫ СЕРИИ",
     "framesBack": "Более ранние кадры",
-    "framesForward": "Более поздние кадры"
+    "framesForward": "Более поздние кадры",
+    "framesPosition": "Место в серии"
   },
   "tagEdit": {
     "title": "Изменить тег",

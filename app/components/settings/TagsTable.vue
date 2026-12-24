@@ -20,9 +20,11 @@ const { t, locale } = useI18n()
 
 <template>
   <SettingsTable
+    :items="tags"
+    :item-key="(tag) => tag.id"
+    :row-height="48"
     columns="minmax(0, 1.8fr) minmax(0, 1fr) 100px 32px"
     columns-narrow="minmax(0, 1fr) 64px 32px"
-    :count="tags.length"
     :has-more="hasMore"
     :loading-more="loadingMore"
     @load-more="emit('loadMore')"
@@ -34,32 +36,34 @@ const { t, locale } = useI18n()
       <span />
     </template>
 
-    <div v-for="tag in tags" :key="tag.id" class="stable__row" role="row">
-      <span class="tags-table__chip" role="cell">
-        <LTagChip
-          :category="tag.category"
-          :color="tag.color"
-          size="md"
-          :clickable="editable"
-          @select="emit('edit', tag)"
-        >
-          {{ tag.name }}
-        </LTagChip>
-      </span>
-      <span class="tags-table__cat stable__wide mono" role="cell">{{ tag.category }}</span>
-      <span class="tags-table__uses mono" role="cell">{{ formatCount(tag.count, locale) }}</span>
-      <span role="cell">
-        <button
-          v-if="editable"
-          type="button"
-          class="tags-table__action"
-          :aria-label="t('common.edit')"
-          @click="emit('edit', tag)"
-        >
-          <LIcon name="edit" :size="13" />
-        </button>
-      </span>
-    </div>
+    <template #row="{ item: tag }">
+      <div class="stable__row" role="row">
+        <span class="tags-table__chip" role="cell">
+          <LTagChip
+            :category="tag.category"
+            :color="tag.color"
+            size="md"
+            :clickable="editable"
+            @select="emit('edit', tag)"
+          >
+            {{ tag.name }}
+          </LTagChip>
+        </span>
+        <span class="tags-table__cat stable__wide mono" role="cell">{{ tag.category }}</span>
+        <span class="tags-table__uses mono" role="cell">{{ formatCount(tag.count, locale) }}</span>
+        <span role="cell">
+          <button
+            v-if="editable"
+            type="button"
+            class="tags-table__action"
+            :aria-label="t('common.edit')"
+            @click="emit('edit', tag)"
+          >
+            <LIcon name="edit" :size="13" />
+          </button>
+        </span>
+      </div>
+    </template>
 
     <template #empty>{{ t('settings.noTagsMatch') }}</template>
   </SettingsTable>

@@ -56,9 +56,11 @@ const columns = computed(() => {
 
 <template>
   <SettingsTable
+    :items="characters"
+    :item-key="(character) => character.id"
+    :row-height="54"
     :columns="columns.wide"
     :columns-narrow="columns.narrow"
-    :count="characters.length"
     :has-more="hasMore"
     :loading-more="loadingMore"
     @load-more="emit('loadMore')"
@@ -86,65 +88,65 @@ const columns = computed(() => {
       <span />
     </template>
 
-    <div
-      v-for="character in characters"
-      :key="character.id"
-      class="stable__row ctable__row"
-      :class="{
-        'ctable__row--editable': editable,
-        'ctable__row--selected': selectedIds.has(character.id),
-      }"
-      role="row"
-      :aria-selected="selectedIds.has(character.id)"
-      @click="onRowClick(character, $event)"
-    >
-      <span v-if="editable" role="cell">
-        <button
-          type="button"
-          class="ctable__check"
-          role="checkbox"
-          :aria-checked="selectedIds.has(character.id)"
-          :aria-label="t('settings.selectCharacter')"
-          @click.stop="select(character.id, $event)"
-        >
-          <span class="ctable__box" :class="{ 'ctable__box--on': selectedIds.has(character.id) }">
-            <LIcon v-if="selectedIds.has(character.id)" name="check" :size="12" :stroke="2.5" />
-          </span>
-        </button>
-      </span>
-      <span class="ctable__who" role="cell">
-        <LAvatar
-          :name="character.displayName"
-          :src="character.avatarUrl"
-          :hue="character.hue"
-          :size="36"
-          class="ctable__avatar"
-        />
-        <span class="ctable__names">
-          <span class="ctable__name">{{ character.displayName }}</span>
-          <span class="ctable__tag mono">{{ character.tagName }}</span>
+    <template #row="{ item: character }">
+      <div
+        class="stable__row ctable__row"
+        :class="{
+          'ctable__row--editable': editable,
+          'ctable__row--selected': selectedIds.has(character.id),
+        }"
+        role="row"
+        :aria-selected="selectedIds.has(character.id)"
+        @click="onRowClick(character, $event)"
+      >
+        <span v-if="editable" role="cell">
+          <button
+            type="button"
+            class="ctable__check"
+            role="checkbox"
+            :aria-checked="selectedIds.has(character.id)"
+            :aria-label="t('settings.selectCharacter')"
+            @click.stop="select(character.id, $event)"
+          >
+            <span class="ctable__box" :class="{ 'ctable__box--on': selectedIds.has(character.id) }">
+              <LIcon v-if="selectedIds.has(character.id)" name="check" :size="12" :stroke="2.5" />
+            </span>
+          </button>
         </span>
-      </span>
-      <span class="ctable__chip stable__wide" role="cell">
-        <LTagChip category="character" :color="character.color ?? undefined" size="md">
-          {{ character.tagName }}
-        </LTagChip>
-      </span>
-      <span class="ctable__uses mono" role="cell">
-        {{ formatCount(character.usedInCount, locale) }}
-      </span>
-      <span role="cell">
-        <button
-          v-if="editable"
-          type="button"
-          class="ctable__edit"
-          :aria-label="t('common.edit')"
-          @click.stop="emit('open', character)"
-        >
-          <LIcon name="edit" :size="13" />
-        </button>
-      </span>
-    </div>
+        <span class="ctable__who" role="cell">
+          <LAvatar
+            :name="character.displayName"
+            :src="character.avatarUrl"
+            :hue="character.hue"
+            :size="36"
+            class="ctable__avatar"
+          />
+          <span class="ctable__names">
+            <span class="ctable__name">{{ character.displayName }}</span>
+            <span class="ctable__tag mono">{{ character.tagName }}</span>
+          </span>
+        </span>
+        <span class="ctable__chip stable__wide" role="cell">
+          <LTagChip category="character" :color="character.color ?? undefined" size="md">
+            {{ character.tagName }}
+          </LTagChip>
+        </span>
+        <span class="ctable__uses mono" role="cell">
+          {{ formatCount(character.usedInCount, locale) }}
+        </span>
+        <span role="cell">
+          <button
+            v-if="editable"
+            type="button"
+            class="ctable__edit"
+            :aria-label="t('common.edit')"
+            @click.stop="emit('open', character)"
+          >
+            <LIcon name="edit" :size="13" />
+          </button>
+        </span>
+      </div>
+    </template>
 
     <template #empty>{{ t('state.empty') }}</template>
   </SettingsTable>
@@ -152,8 +154,6 @@ const columns = computed(() => {
 
 <style scoped>
 .ctable__row {
-  min-height: 54px;
-  contain-intrinsic-size: auto 54px;
   transition: background var(--dur-fast);
 }
 .ctable__row--editable {

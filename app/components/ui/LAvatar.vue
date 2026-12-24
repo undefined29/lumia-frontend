@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { hueGradient } from '~/utils/hue'
 
 const props = withDefaults(
@@ -15,6 +15,16 @@ const initial = computed(
       .toUpperCase() || '?',
 )
 const fontSize = computed(() => Math.round(props.size * 0.45))
+
+// The colour stands in for the picture only until it is there. Left under it,
+// it shows through the anti-aliased rounded edge as a coloured fringe.
+const loaded = ref(false)
+watch(
+  () => props.src,
+  () => {
+    loaded.value = false
+  },
+)
 </script>
 
 <template>
@@ -23,11 +33,18 @@ const fontSize = computed(() => Math.round(props.size * 0.45))
     :style="{
       width: `${size}px`,
       height: `${size}px`,
-      background: hueGradient(hue, 'avatar'),
+      background: loaded ? undefined : hueGradient(hue, 'avatar'),
       fontSize: `${fontSize}px`,
     }"
   >
-    <LSmallImg v-if="src" :src="src" :size="size" :alt="name" class="avatar__img" />
+    <LSmallImg
+      v-if="src"
+      :src="src"
+      :size="size"
+      :alt="name"
+      class="avatar__img"
+      @load="loaded = true"
+    />
     <span v-else aria-hidden="true">{{ initial }}</span>
   </span>
 </template>

@@ -53,13 +53,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    class="img"
-    :style="{
-      background: fallback,
-      aspectRatio: aspectRatio ? String(aspectRatio) : undefined,
-    }"
-  >
+  <div class="img" :style="{ aspectRatio: aspectRatio ? String(aspectRatio) : undefined }">
+    <span
+      class="img__fill"
+      :class="{ 'img__fill--off': loaded && cover }"
+      :style="{ background: fallback }"
+      aria-hidden="true"
+    />
     <img
       v-if="showPlaceholder"
       :src="placeholder!"
@@ -91,6 +91,17 @@ onMounted(() => {
   width: 100%;
   height: 100%;
   overflow: hidden;
+}
+/* The colour stands in for the image only until it has faded in (hence the
+   delay). Left under it, it shows through the anti-aliased rounded corners of
+   the parent as a coloured fringe. */
+.img__fill {
+  position: absolute;
+  inset: 0;
+}
+.img__fill--off {
+  visibility: hidden;
+  transition: visibility 0s var(--dur-base);
 }
 .img__ph,
 .img__el {

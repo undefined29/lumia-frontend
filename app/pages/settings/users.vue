@@ -116,25 +116,11 @@ async function onUpdatePermissions(id: string, permissions: number): Promise<voi
       </header>
 
       <div class="users__toolbar">
-        <div class="users__search">
-          <LIcon name="search" :size="14" class="users__search-icon" />
-          <input
-            v-model="search"
-            type="search"
-            class="users__search-input"
-            :placeholder="t('settings.searchUsers')"
-            :aria-label="t('settings.searchUsers')"
-          />
-          <button
-            v-if="search"
-            type="button"
-            class="users__search-clear"
-            :aria-label="t('common.clear')"
-            @click="search = ''"
-          >
-            <LIcon name="x" :size="12" :stroke="2" />
-          </button>
-        </div>
+        <LSearchField
+          v-model="search"
+          class="users__search"
+          :placeholder="t('settings.searchUsers')"
+        />
         <div class="users__pills">
           <button
             v-for="pill in filterPills"
@@ -211,36 +197,8 @@ async function onUpdatePermissions(id: string, permissions: number): Promise<voi
   flex-wrap: wrap;
 }
 .users__search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 12px;
-  background: var(--color-surface2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-m);
-  height: 36px;
   width: 280px;
   max-width: 100%;
-}
-.users__search-icon {
-  color: var(--color-muted);
-  flex-shrink: 0;
-}
-.users__search-input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: 0;
-  color: var(--color-text);
-  font-size: 13px;
-}
-.users__search-input:focus {
-  outline: none;
-}
-.users__search-clear {
-  color: var(--color-muted);
-  padding: 2px;
-  display: inline-flex;
 }
 .users__pills {
   display: flex;

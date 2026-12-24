@@ -1,12 +1,12 @@
 <script setup lang="ts" generic="T">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 
 // Frame of the tables in the settings. Inside <SettingsShell fill> it takes the height that is
 // left in the window and scrolls inside; otherwise it is as long as its rows and the page
 // scrolls. The column titles stay in view either way.
 //
-// Only the rows on the screen are rendered: there are thousands of tags. The "row" slot is an
-// element with the class "stable__row" and as many children as there are columns.
+// Only the rows on the screen are rendered: there are thousands of tags. The "head" and "row"
+// slots are the cells, as many as there are columns.
 
 const props = withDefaults(
   defineProps<{
@@ -18,12 +18,51 @@ const props = withDefaults(
     columns: string
     /** The same for phones; hide the cells that do not fit with "stable__wide". */
     columnsNarrow: string
+    /** Rows open with a click and get a checkbox on the left. */
+    editable?: boolean
+    selectedIds?: Set<string>
     hasMore?: boolean
     loadingMore?: boolean
   }>(),
-  { hasMore: false, loadingMore: false },
+  { editable: false, selectedIds: () => new Set(), hasMore: false, loadingMore: false },
 )
-const emit = defineEmits<{ loadMore: [] }>()
+const emit = defineEmits<{
+  open: [item: T]
+  select: [id: string, modifiers: { shift: boolean; meta: boolean }]
+  /** The checkbox in the head: select all rows of the table, or none of them. */
+  selectAll: [on: boolean]
+  loadMore: []
+}>()
+
+const { t } = useI18n()
+
+// ── Selection ────────────────────────────────────────────────────────────────
+const CHECK_COLUMN = '32px '
+
+const selectedCount = computed(() =>
+  props.selectedIds.size
+    ? props.items.filter((item) => props.selectedIds.has(idOf(item))).length
+    : 0,
+)
+const allSelected = computed(
+  () => selectedCount.value > 0 && selectedCount.value === props.items.length,
+)
+
+function idOf(item: T): string {
+  return String(props.itemKey(item))
+}
+function select(item: T, event: MouseEvent): void {
+  emit('select', idOf(item), { shift: event.shiftKey, meta: event.metaKey || event.ctrlKey })
+}
+// A click opens the row, but once something is selected it selects, as in the gallery.
+function onRowClick(item: T, event: MouseEvent): void {
+  if (!props.editable) return
+  if (props.selectedIds.size || event.shiftKey || event.metaKey || event.ctrlKey) {
+    select(item, event)
+  } else {
+    emit('open', item)
+  }
+}
 
 // ── Rows on the screen ───────────────────────────────────────────────────────
 const OVERSCAN = 10
@@ -72,22 +111,10 @@ watch(() => props.items.length, measure, { flush: 'post' })
 // ── Loading more ─────────────────────────────────────────────────────────────
 // Reaches up from the end of the rows, so that the next ones load before the end is in view.
 const sentinel = ref<HTMLElement | null>(null)
-let observer: IntersectionObserver | null = null
-
-function observe(): void {
-  observer?.disconnect()
-  if (!props.hasMore || !sentinel.value) return
-  observer = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting) && !props.loadingMore) emit('loadMore')
-  })
-  observer.observe(sentinel.value)
-}
-onMounted(observe)
-onUnmounted(() => observer?.disconnect())
-// Observing anew reports the current state: after a short page there may be room for another.
-watch(
-  () => [props.items.length, props.hasMore, props.loadingMore],
-  () => void nextTick(observe),
+useLoadMore(
+  sentinel,
+  () => props.hasMore && !props.loadingMore,
+  () => emit('loadMore'),
 )
 </script>
 
@@ -97,9 +124,28 @@ watch(
     class="stable"
     role="table"
     :aria-rowcount="hasMore ? -1 : items.length + 1"
-    :style="{ '--cols': columns, '--cols-narrow': columnsNarrow }"
+    :style="{
+      '--cols': (editable ? CHECK_COLUMN : '') + columns,
+      '--cols-narrow': (editable ? CHECK_COLUMN : '') + columnsNarrow,
+    }"
   >
     <div class="stable__head mono" role="row">
+      <span v-if="editable" role="columnheader">
+        <button
+          type="button"
+          class="stable__check"
+          role="checkbox"
+          :aria-checked="allSelected ? 'true' : selectedCount ? 'mixed' : 'false'"
+          :aria-label="t('settings.selectAllRows')"
+          :title="t('settings.selectAllRows')"
+          @click="emit('selectAll', !allSelected)"
+        >
+          <span class="stable__box" :class="{ 'stable__box--on': selectedCount }">
+            <LIcon v-if="allSelected" name="check" :size="12" :stroke="2.5" />
+            <span v-else-if="selectedCount" class="stable__some" />
+          </span>
+        </button>
+      </span>
       <slot name="head" />
     </div>
     <div
@@ -113,11 +159,31 @@ watch(
       <div
         v-for="{ item, index } in visible"
         :key="itemKey(item)"
-        class="stable__item"
-        :class="{ 'stable__item--last': index === items.length - 1 }"
+        class="stable__row"
+        :class="{
+          'stable__row--last': index === items.length - 1,
+          'stable__row--editable': editable,
+          'stable__row--selected': selectedIds.has(idOf(item)),
+        }"
         :style="{ height: `${rowHeight}px` }"
-        role="presentation"
+        role="row"
+        :aria-selected="editable ? selectedIds.has(idOf(item)) : undefined"
+        @click="onRowClick(item, $event)"
       >
+        <span v-if="editable" role="cell">
+          <button
+            type="button"
+            class="stable__check"
+            role="checkbox"
+            :aria-checked="selectedIds.has(idOf(item))"
+            :aria-label="t('settings.selectRow')"
+            @click.stop="select(item, $event)"
+          >
+            <span class="stable__box" :class="{ 'stable__box--on': selectedIds.has(idOf(item)) }">
+              <LIcon v-if="selectedIds.has(idOf(item))" name="check" :size="12" :stroke="2.5" />
+            </span>
+          </button>
+        </span>
         <slot name="row" :item="item" />
       </div>
     </div>
@@ -127,7 +193,7 @@ watch(
   </div>
 </template>
 
-<!-- Not scoped: the rows are written in the components that use the table. -->
+<!-- Not scoped: the cells are written in the components that use the table. -->
 <style>
 .stable {
   position: relative;
@@ -156,12 +222,63 @@ watch(
   background: var(--color-bg);
 }
 .stable__row {
-  height: 100%;
   font-size: 13px;
+  transition: background var(--dur-fast);
 }
-.stable__item--last .stable__row {
+.stable__row--last {
   border-bottom: 0;
   border-radius: 0 0 var(--radius-m) var(--radius-m);
+}
+.stable__row--editable {
+  cursor: pointer;
+}
+.stable__row--editable:hover {
+  background: var(--color-surface);
+}
+.stable__row--selected,
+.stable__row--selected:hover {
+  background: color-mix(in srgb, var(--color-accent) 9%, transparent);
+}
+
+/* The button is larger than the box in it: easy to hit, also with a finger. */
+.stable__check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 -6px 0 -14px;
+}
+.stable__head .stable__check {
+  height: 36px;
+}
+.stable__box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--color-border-hi);
+  background: var(--color-surface2);
+  color: var(--color-accent-contrast);
+  transition:
+    background var(--dur-fast),
+    border-color var(--dur-fast);
+}
+.stable__check:hover .stable__box {
+  border-color: var(--color-muted);
+}
+.stable__box--on,
+.stable__check:hover .stable__box--on {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.stable__some {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
 }
 .stable__empty {
   padding: 40px 16px;

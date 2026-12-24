@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import type { TagView } from '~/types/view'
+import type { TagRow } from '~/types/view'
 import { formatCount } from '~/utils/format'
-
-type TagRow = TagView & { id: number; count: number }
 
 withDefaults(
   defineProps<{
     tags: TagRow[]
+    selectedIds: Set<string>
+    /** Editing and selecting are allowed. */
     editable?: boolean
     hasMore?: boolean
     loadingMore?: boolean
   }>(),
   { editable: false, hasMore: false, loadingMore: false },
 )
-const emit = defineEmits<{ edit: [TagRow]; loadMore: [] }>()
+const emit = defineEmits<{
+  open: [tag: TagRow]
+  select: [id: string, modifiers: { shift: boolean; meta: boolean }]
+  selectAll: [on: boolean]
+  loadMore: []
+}>()
 
 const { t, locale } = useI18n()
 </script>
@@ -25,8 +30,13 @@ const { t, locale } = useI18n()
     :row-height="48"
     columns="minmax(0, 1.8fr) minmax(0, 1fr) 100px 32px"
     columns-narrow="minmax(0, 1fr) 64px 32px"
+    :editable="editable"
+    :selected-ids="selectedIds"
     :has-more="hasMore"
     :loading-more="loadingMore"
+    @open="emit('open', $event)"
+    @select="(id, mods) => emit('select', id, mods)"
+    @select-all="emit('selectAll', $event)"
     @load-more="emit('loadMore')"
   >
     <template #head>
@@ -37,32 +47,22 @@ const { t, locale } = useI18n()
     </template>
 
     <template #row="{ item: tag }">
-      <div class="stable__row" role="row">
-        <span class="tags-table__chip" role="cell">
-          <LTagChip
-            :category="tag.category"
-            :color="tag.color"
-            size="md"
-            :clickable="editable"
-            @select="emit('edit', tag)"
-          >
-            {{ tag.name }}
-          </LTagChip>
-        </span>
-        <span class="tags-table__cat stable__wide mono" role="cell">{{ tag.category }}</span>
-        <span class="tags-table__uses mono" role="cell">{{ formatCount(tag.count, locale) }}</span>
-        <span role="cell">
-          <button
-            v-if="editable"
-            type="button"
-            class="tags-table__action"
-            :aria-label="t('common.edit')"
-            @click="emit('edit', tag)"
-          >
-            <LIcon name="edit" :size="13" />
-          </button>
-        </span>
-      </div>
+      <span class="tags-table__chip" role="cell">
+        <LTagChip :category="tag.category" :color="tag.color" size="md">{{ tag.name }}</LTagChip>
+      </span>
+      <span class="tags-table__cat stable__wide mono" role="cell">{{ tag.category }}</span>
+      <span class="tags-table__uses mono" role="cell">{{ formatCount(tag.count, locale) }}</span>
+      <span role="cell">
+        <button
+          v-if="editable"
+          type="button"
+          class="tags-table__action"
+          :aria-label="t('common.edit')"
+          @click.stop="emit('open', tag)"
+        >
+          <LIcon name="edit" :size="13" />
+        </button>
+      </span>
     </template>
 
     <template #empty>{{ t('settings.noTagsMatch') }}</template>

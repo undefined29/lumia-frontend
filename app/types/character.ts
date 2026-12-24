@@ -1,7 +1,7 @@
 export interface CharacterResponseDto {
   id: string
   tagId: number | null
-  tag: string
+  tag: string | null
   /** Colour of the character's tag, null for the category's. Older backends do not send it. */
   colorOverride?: string | null
   displayName: string

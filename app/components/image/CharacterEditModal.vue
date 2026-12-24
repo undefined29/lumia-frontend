@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
-import type { CharacterView } from '~/types/view'
+import { ref, computed, watch, nextTick } from 'vue'
+import type { AvatarChoice, CharacterEdit, CharacterView } from '~/types/view'
 import { formatCount } from '~/utils/format'
 import { categoryColorVar } from '~/utils/tags'
 
@@ -15,16 +15,22 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  save: [{ displayName: string; tagName: string; color: string | null | undefined }]
+  save: [CharacterEdit]
   delete: []
   close: []
 }>()
 
 const { t, locale } = useI18n()
 
+// The dialog shows the images to choose the avatar from, or asks about deleting, in place:
+// closing either goes back to the form with everything typed so far.
+const picking = ref(false)
+const confirming = ref(false)
+
 const displayName = ref('')
 const tagName = ref('')
 const color = ref<string | null | undefined>()
+const avatar = ref<AvatarChoice | null>(null)
 
 watch(
   () => [props.open, props.loading, props.character?.id] as const,
@@ -33,6 +39,9 @@ watch(
     displayName.value = props.character.displayName
     tagName.value = props.character.tagName
     color.value = props.character.color
+    avatar.value = null
+    picking.value = false
+    confirming.value = false
   },
   { immediate: true },
 )
@@ -47,12 +56,30 @@ watch(
 const usedInCount = computed(() => props.character?.usedInCount ?? 0)
 const usedInLabel = computed(() => formatCount(usedInCount.value, locale.value))
 
+// Only an existing character can get an avatar: it is saved in the character, not in the tag.
+const canPick = computed(() => !!props.character?.id && !props.loading)
+const avatarButton = ref<HTMLElement | null>(null)
+
+function backToForm(): void {
+  picking.value = false
+  confirming.value = false
+  void nextTick(() => avatarButton.value?.focus())
+}
+function onPick(choice: AvatarChoice): void {
+  avatar.value = choice.imageId === props.character?.coverImageId ? null : choice
+  backToForm()
+}
+function onClose(): void {
+  if (picking.value || confirming.value) backToForm()
+  else emit('close')
+}
+
 function onSave(): void {
-  if (props.loading) return
+  if (props.loading || picking.value) return
   const display = displayName.value.trim()
   const tag = tagName.value.trim()
   if (!display || !tag) return
-  emit('save', { displayName: display, tagName: tag, color: color.value })
+  emit('save', { displayName: display, tagName: tag, color: color.value, avatar: avatar.value })
 }
 </script>
 
@@ -61,11 +88,22 @@ function onSave(): void {
     :open="open"
     :max-width="560"
     labelled-by="chareditor-title"
-    @close="emit('close')"
+    @close="onClose"
     @submit="onSave"
   >
     <header class="ce__head">
-      <span id="chareditor-title" class="ce__eyebrow mono">{{ t('charEdit.title') }}</span>
+      <button
+        v-if="picking"
+        type="button"
+        class="ce__close ce__back"
+        :aria-label="t('common.back')"
+        @click="backToForm"
+      >
+        <LIcon name="chevL" :size="16" :stroke="2" />
+      </button>
+      <span id="chareditor-title" class="ce__eyebrow mono">{{
+        picking ? t('charEdit.pickAvatar') : t('charEdit.title')
+      }}</span>
       <span class="ce__spacer" />
       <button
         type="button"
@@ -77,21 +115,38 @@ function onSave(): void {
       </button>
     </header>
 
-    <div class="ce__body">
+    <CharacterAvatarPicker
+      v-if="picking && character"
+      :tag-name="character.tagName"
+      :current-id="avatar?.imageId ?? character.coverImageId"
+      @pick="onPick"
+    />
+
+    <div v-else class="ce__body">
       <div class="ce__avatar-col">
         <span class="ce__label mono">{{ t('charEdit.avatar') }}</span>
-        <div class="ce__avatar">
+        <button
+          ref="avatarButton"
+          type="button"
+          class="ce__avatar"
+          :disabled="!canPick"
+          :aria-label="t('charEdit.pickAvatar')"
+          @click="picking = true"
+        >
           <LSkeleton v-if="loading" height="100%" radius="0" />
           <LImage
             v-else
-            :src="character?.avatarUrl"
+            :src="avatar?.url ?? character?.avatarUrl"
             :hue="character?.hue ?? 200"
             :alt="character?.displayName ?? ''"
             variant="avatar"
             :aspect-ratio="1"
           />
-        </div>
-        <span class="ce__avatar-hint mono">{{ t('charEdit.avatarHint') }}</span>
+          <span v-if="canPick" class="ce__avatar-change">
+            <LIcon name="picture" :size="13" />
+            {{ t('charEdit.changeAvatar') }}
+          </span>
+        </button>
       </div>
 
       <div class="ce__fields">
@@ -129,8 +184,17 @@ function onSave(): void {
       </div>
     </div>
 
-    <footer class="ce__footer">
-      <LButton variant="danger" size="sm" icon="trash" @click="emit('delete')">
+    <footer v-if="confirming" class="ce__footer ce__footer--question">
+      <p class="ce__question">
+        {{ t('charEdit.deleteQuestion', { name: character?.displayName ?? '' }) }}
+      </p>
+      <LButton variant="ghost" @click="backToForm">{{ t('common.cancel') }}</LButton>
+      <LButton variant="danger" icon="trash" @click="emit('delete')">
+        {{ t('common.delete') }}
+      </LButton>
+    </footer>
+    <footer v-else-if="!picking" class="ce__footer">
+      <LButton v-if="canPick" variant="danger" size="sm" icon="trash" @click="confirming = true">
         {{ t('charEdit.deleteCharacter') }}
       </LButton>
       <span class="ce__spacer" />
@@ -184,18 +248,43 @@ function onSave(): void {
   text-transform: uppercase;
   margin-bottom: var(--space-2);
 }
+.ce__back {
+  margin-left: -8px;
+}
 .ce__avatar {
+  position: relative;
+  padding: 0;
   width: 120px;
   height: 120px;
   border-radius: var(--radius-m);
   border: 1px solid var(--color-border);
   overflow: hidden;
+  transition: border-color var(--dur-fast);
 }
-.ce__avatar-hint {
-  margin-top: var(--space-2);
-  font-size: 10px;
-  color: var(--color-mute2);
-  letter-spacing: 0.6px;
+.ce__avatar:disabled {
+  cursor: default;
+}
+.ce__avatar:hover:not(:disabled) {
+  border-color: var(--color-muted);
+}
+/* Always there and not only under the mouse: phones have no hover. */
+.ce__avatar-change {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 4px;
+  font-size: 11.5px;
+  color: #fff;
+  background: rgba(8, 9, 12, 0.68);
+}
+.ce__question {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-text2);
 }
 .ce__fields {
   display: flex;
@@ -277,6 +366,12 @@ function onSave(): void {
   }
   .ce__footer > * {
     flex: 1 0 40%;
+  }
+  .ce__footer--question {
+    flex-wrap: wrap;
+  }
+  .ce__footer .ce__question {
+    flex-basis: 100%;
   }
   .ce__body {
     grid-template-columns: 1fr;

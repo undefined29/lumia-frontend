@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { TagCategory } from '~/types/tag'
-import { TAG_CATEGORIES } from '~/types/tag'
 import { categoryColorVar } from '~/utils/tags'
 
 defineProps<{
@@ -21,7 +20,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const categories = TAG_CATEGORIES
 </script>
 
 <template>
@@ -55,33 +53,11 @@ const categories = TAG_CATEGORIES
       />
     </LField>
 
-    <div class="teb__block">
-      <span class="teb__label mono">{{ t('tagEdit.categoryLabel') }}</span>
-      <div class="teb__cats">
-        <button
-          v-for="cat in categories"
-          :key="cat"
-          type="button"
-          class="teb__cat mono"
-          :class="{ 'teb__cat--active': cat === category }"
-          :style="{
-            '--cat-c': categoryColorVar(cat),
-            background:
-              cat === category
-                ? `color-mix(in srgb, ${categoryColorVar(cat)} 13%, transparent)`
-                : 'transparent',
-            color: cat === category ? categoryColorVar(cat) : 'var(--color-muted)',
-            borderColor:
-              cat === category
-                ? `color-mix(in srgb, ${categoryColorVar(cat)} 33%, transparent)`
-                : 'var(--color-border)',
-          }"
-          @click="emit('update:category', cat)"
-        >
-          {{ t(`tagEdit.category.${cat}`) }}
-        </button>
-      </div>
-    </div>
+    <TagCategoryField
+      class="teb__block"
+      :model-value="category"
+      @update:model-value="$event && emit('update:category', $event)"
+    />
 
     <LColorField
       class="teb__block"
@@ -172,19 +148,6 @@ const categories = TAG_CATEGORIES
   letter-spacing: 0.8px;
   text-transform: uppercase;
   margin-bottom: 6px;
-}
-.teb__cats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-.teb__cat {
-  padding: 4px 9px;
-  font-size: 11px;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  border-radius: var(--radius-pill);
-  border: 1px solid;
 }
 .teb__preview {
   display: flex;

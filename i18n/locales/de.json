@@ -28,7 +28,8 @@
     "clearAll": "Alle löschen",
     "back": "Zurück",
     "loading": "Wird geladen…",
-    "remove": "Entfernen"
+    "remove": "Entfernen",
+    "andMore": "{names} und {n} weitere"
   },
   "state": {
     "loadingTitle": "Wird geladen",
@@ -319,14 +320,17 @@
   "charEdit": {
     "title": "CHARAKTER BEARBEITEN",
     "avatar": "AVATAR",
-    "avatarHint": "PNG · JPG · 256×256+",
     "displayName": "ANZEIGENAME",
     "displayNameHint": "WIRD IN DROPDOWNS UND KARTEN ANGEZEIGT",
     "tagName": "TAG-NAME",
     "tagNameHint": "WIRD IN DER SUCHE VERWENDET · SNAKE_CASE · KEINE LEERZEICHEN",
     "usedIn": "In {count} Bild(ern) verwendet",
     "usedInSub": "Änderungen gelten überall",
-    "deleteCharacter": "Charakter löschen"
+    "deleteCharacter": "Charakter löschen",
+    "pickAvatar": "AVATAR WÄHLEN",
+    "changeAvatar": "Ändern",
+    "soloOnly": "Allein im Bild",
+    "deleteQuestion": "„{name}“ löschen? Die Bilder und der Tag bleiben."
   },
   "settings": {
     "section": "EINSTELLUNGEN",
@@ -399,12 +403,11 @@
     "newCharacter": "Neuer Charakter",
     "selectCharacter": "Charakter auswählen",
     "character": "CHARAKTER",
-    "selectAllCharacters": "Alle geladenen auswählen",
     "viewMode": "Listenansicht",
     "viewCards": "Karten",
     "viewTable": "Tabelle",
-    "deleteSelectedTitle": "Charaktere löschen?",
-    "deleteSelectedBody": "{n} ausgewählter Charakter wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden. | {n} ausgewählte Charaktere werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
+    "deleteSelectedTitle": "{n} Charaktere löschen? | {n} Charakter löschen? | {n} Charaktere löschen?",
+    "deleteSelectedBody": "{names}. Die Bilder und Tags bleiben.",
     "usedIn": "verwendet in {n} | verwendet in {n} | verwendet in {n}",
     "perm": {
       "uploadImages": {
@@ -423,7 +426,12 @@
         "label": "Bilder anderer löschen",
         "desc": "Von anderen Benutzern hochgeladene Bilder dauerhaft entfernen."
       }
-    }
+    },
+    "findCharacter": "Name oder Tag…",
+    "noCharactersMatch": "Keine Charaktere gefunden.",
+    "clearSearch": "Suche leeren",
+    "selectAllRows": "Alle geladenen auswählen",
+    "selectRow": "Auswählen"
   },
   "selection": {
     "label": "Auswahlaktionen",
@@ -456,7 +464,37 @@
     "avatarTitle": "Als Charakter-Avatar setzen",
     "avatarSub": "Wähle, welcher Charakter dieses Bild verwendet",
     "avatarApplied": "Avatar aktualisiert",
-    "noCharacterOnImage": "Dieses Bild hat keine Charakter-Tags für einen Avatar."
+    "noCharacterOnImage": "Dieses Bild hat keine Charakter-Tags für einen Avatar.",
+    "someFailed": "Fehlgeschlagen: {n} von {total}. Versuche es erneut.",
+    "color": "Farbe",
+    "colorTitle": "Tag-Farbe",
+    "colorChanged": "Farbe geändert: {n}",
+    "charactersDeleted": "Charaktere gelöscht: {n}",
+    "appliesToCharacters": "Gilt für {n} Charaktere | Gilt für {n} Charakter | Gilt für {n} Charaktere",
+    "editTags": "Kategorie und Farbe",
+    "editTagsTitle": "Kategorie und Farbe der Tags",
+    "tagsChanged": "Tags geändert: {n}",
+    "appliesToTags": "Gilt für {n} Tags | Gilt für {n} Tag | Gilt für {n} Tags",
+    "more": "Mehr",
+    "download": "Herunterladen",
+    "addFavorite": "Zu Favoriten",
+    "removeFavorite": "Aus Favoriten entfernen",
+    "favoriteAdded": "Zu Favoriten hinzugefügt: {n}",
+    "favoriteRemoved": "Aus Favoriten entfernt: {n}",
+    "tagsApplied": "Bilder mit geänderten Tags: {n}",
+    "unlink": "Von Episode lösen",
+    "unlinkTitle": "{n} Bilder von ihren Episoden lösen? | {n} Bild von seiner Episode lösen? | {n} Bilder von ihren Episoden lösen?",
+    "unlinkBody": "Die Bilder selbst bleiben. Verknüpfen kannst du sie nur neu, über die Episoden-Zuordnung.",
+    "unlinked": "Von Episoden gelöst: {n}",
+    "markFanart": "Das ist Fanart",
+    "markScreenshot": "Das sind Screenshots",
+    "markedFanart": "Als Fanart markiert: {n}",
+    "markedScreenshot": "Als Screenshots markiert: {n}",
+    "imagesDeleted": "Bilder gelöscht: {n}"
+  },
+  "download": {
+    "progress": "{done} von {total} werden geladen · {size}",
+    "failed": "Download fehlgeschlagen: {n}"
   },
   "errors": {
     "corruptedImage": "Eine der Dateien ist ein beschädigtes oder nicht unterstütztes Bild.",
@@ -464,6 +502,7 @@
     "noFilesUploaded": "Es wurden keine Dateien hochgeladen.",
     "notEnoughPermissions": "Sie haben keine Berechtigung zum Hochladen.",
     "uploadFailed": "Upload fehlgeschlagen. Bitte erneut versuchen.",
-    "rateLimited": "Zu viele Anfragen. Bitte kurz warten und erneut versuchen."
+    "rateLimited": "Zu viele Anfragen. Bitte kurz warten und erneut versuchen.",
+    "saveFailed": "Speichern fehlgeschlagen. Versuche es erneut."
   }
 }

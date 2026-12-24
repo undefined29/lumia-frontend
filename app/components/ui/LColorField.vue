@@ -5,7 +5,8 @@ import { TAG_COLOR_PRESETS } from '~/utils/tags'
 
 // The colour of a tag: the category's own (null), a preset or any other.
 const props = defineProps<{
-  modelValue: string | null
+  /** undefined: nothing chosen yet. */
+  modelValue: string | null | undefined
   /** Colour of the category: "#rrggbb" or "var(--token)". */
   defaultColor: string
 }>()
@@ -50,7 +51,7 @@ function onHexInput(value: string): void {
     <div class="cfield__swatches">
       <LColorSwatch
         :color="defaultColor"
-        :active="!modelValue"
+        :active="modelValue === null"
         :label="t('tagEdit.categoryDefault')"
         @select="emit('update:modelValue', null)"
       />

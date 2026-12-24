@@ -179,7 +179,7 @@ export function toCharacterView(
   return {
     id: char.id,
     tagId: char.tagId === null ? '' : String(char.tagId),
-    tagName: char.tag,
+    tagName: char.tag ?? '',
     displayName: char.displayName,
     hue: hueFromId(char.id),
     avatarUrl: null,

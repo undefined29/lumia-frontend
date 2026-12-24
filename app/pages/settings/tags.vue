@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
-import type { TagView } from '~/types/view'
-import type { TagCategory, TagResponseDto } from '~/types/tag'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import type { TagRow } from '~/types/view'
+import type { TagCategory, TagResponseDto, UpdateTagDto } from '~/types/tag'
 import { TAG_CATEGORIES } from '~/types/tag'
 import { narrowCategory, categoryColorVar } from '~/utils/tags'
 import { useInfiniteList } from '~/composables/useInfiniteList'
+import { useSelection } from '~/composables/useSelection'
 
 definePageMeta({ layout: 'default' })
 
@@ -16,8 +17,6 @@ useSeoMeta({
   title: () => t('seo.settingsTitle'),
   description: () => t('seo.settingsDescription'),
 })
-
-type TagRow = TagView & { id: number; count: number }
 
 const search = ref('')
 const categoryFilter = ref<TagCategory | null>(null)
@@ -88,6 +87,55 @@ function colorVarFor(category: TagCategory): string {
   return categoryColorVar(category)
 }
 
+// It stays when the search changes: several tags can be found one after another.
+const selection = useSelection('tags-selection')
+const seen = useSeenItems(tags, (tag) => String(tag.id))
+const selectedIds = computed(() => [...selection.selected.value])
+const orderedIds = computed(() => filtered.value.map((tag) => String(tag.id)))
+
+function onSelect(id: string, mods: { shift: boolean; meta: boolean }): void {
+  if (mods.shift) selection.selectRange(id, orderedIds.value)
+  else selection.toggle(id)
+}
+function onSelectAll(on = true): void {
+  if (on) selection.addMany(orderedIds.value)
+  else selection.removeMany(orderedIds.value)
+}
+function onKeydown(e: KeyboardEvent): void {
+  // In the search field Esc clears the field.
+  if (e.key !== 'Escape' || (e.target as HTMLElement).closest?.('input')) return
+  selection.clear()
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+  selection.clear()
+})
+
+const { running, run } = useBatch(selection)
+const batchOpen = ref(false)
+const selectedCategories = computed(() => [
+  ...new Set(selectedIds.value.flatMap((id) => seen.get(id)?.category ?? [])),
+])
+
+async function onBatchEdit(patch: UpdateTagDto): Promise<void> {
+  const done = await run(
+    selectedIds.value,
+    (id) => api.updateTag(id, patch),
+    (n) => t('selection.tagsChanged', { n }),
+  )
+  batchOpen.value = false
+  tags.value = tags.value.map((tag) =>
+    done.includes(String(tag.id))
+      ? {
+          ...tag,
+          ...(patch.category ? { category: narrowCategory(patch.category) } : {}),
+          ...(patch.colorOverride !== undefined ? { color: patch.colorOverride ?? undefined } : {}),
+        }
+      : tag,
+  )
+}
+
 function onEdit(tag: TagRow): void {
   editing.value = tag
   editorOpen.value = true
@@ -137,7 +185,7 @@ function onDelete(): void {
 
 <template>
   <SettingsShell fill :tags-count="countLabel">
-    <div class="tags">
+    <div class="tags" :class="{ 'tags--picked': selection.count.value }">
       <header class="tags__header">
         <div class="tags__eyebrow mono">{{ t('settings.tagsTotal', { n: countLabel }) }}</div>
         <h1 class="tags__title">{{ t('settings.tagsTitle') }}</h1>
@@ -145,16 +193,7 @@ function onDelete(): void {
       </header>
 
       <div class="tags__toolbar">
-        <div class="tags__search">
-          <LIcon name="search" :size="14" class="tags__search-icon" />
-          <input
-            v-model="search"
-            type="search"
-            class="tags__search-input"
-            :placeholder="t('settings.findTag')"
-            :aria-label="t('settings.findTag')"
-          />
-        </div>
+        <LSearchField v-model="search" class="tags__search" :placeholder="t('settings.findTag')" />
         <button
           type="button"
           class="tags__pill"
@@ -191,14 +230,39 @@ function onDelete(): void {
       <LAsyncState :status="status" :error="list.error.value" @retry="list.retry()">
         <TagsTable
           :tags="filtered"
+          :selected-ids="selection.selected.value"
           :editable="canManageAnime"
           :has-more="list.hasMore.value"
           :loading-more="list.loadingMore.value"
-          @edit="onEdit"
+          @open="onEdit"
+          @select="onSelect"
+          @select-all="onSelectAll"
           @load-more="list.loadMore()"
         />
       </LAsyncState>
     </div>
+
+    <LSelectionBar
+      v-if="canManageAnime"
+      fixed
+      :count="selection.count.value"
+      :total="filtered.length"
+      @select-all="onSelectAll()"
+      @clear="selection.clear()"
+    >
+      <LSelectionAction icon="edit" :label="t('selection.editTags')" @click="batchOpen = true" />
+    </LSelectionBar>
+
+    <BatchTagModal
+      :open="batchOpen"
+      :title="t('selection.editTagsTitle')"
+      :subtitle="t('selection.appliesToTags', { n: selectedIds.length }, selectedIds.length)"
+      :categories="selectedCategories"
+      with-category
+      :saving="running"
+      @save="onBatchEdit"
+      @close="batchOpen = false"
+    />
 
     <TagEditPopover
       v-if="editing && canManageAnime"
@@ -213,6 +277,10 @@ function onDelete(): void {
 </template>
 
 <style scoped>
+/* Room to scroll the last rows out from under the selection bar. */
+.tags--picked {
+  padding-bottom: 64px;
+}
 .tags__header {
   margin-bottom: var(--space-6);
 }
@@ -241,31 +309,8 @@ function onDelete(): void {
   flex-wrap: wrap;
 }
 .tags__search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 12px;
-  background: var(--color-surface2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-m);
-  height: 36px;
   width: 240px;
   max-width: 100%;
-}
-.tags__search-icon {
-  color: var(--color-muted);
-  flex-shrink: 0;
-}
-.tags__search-input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: 0;
-  color: var(--color-text);
-  font-size: 13px;
-}
-.tags__search-input:focus {
-  outline: none;
 }
 .tags__pill {
   display: inline-flex;

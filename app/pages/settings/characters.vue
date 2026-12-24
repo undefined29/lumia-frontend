@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import type { CharacterView } from '~/types/view'
+import type { CharacterEdit, CharacterView } from '~/types/view'
+import type { CharacterResponseDto } from '~/types/character'
 import type { UpdateTagDto } from '~/types/tag'
 import { useInfiniteList } from '~/composables/useInfiniteList'
 import { useSelection } from '~/composables/useSelection'
@@ -34,9 +35,6 @@ const viewOptions = computed(() => [
   { value: 'table' as const, icon: 'menu', label: t('settings.viewTable') },
 ])
 
-const editing = ref<CharacterView | null>(null)
-const editorOpen = ref(false)
-
 // Colours for a backend that does not send them with the characters: the most used
 // character tags, which are the characters at the top of the list.
 let topTagColors: Promise<Map<string, string | null>> | null = null
@@ -58,16 +56,49 @@ async function resolveAvatar(view: CharacterView): Promise<void> {
   } catch {}
 }
 
+// ── Search ───────────────────────────────────────────────────────────────────
+const SEARCH_DEBOUNCE_MS = 200
+const { preload, find, forget } = useCharacterSearch()
+
+const search = ref('')
+// What the list was asked for; it follows the field with a delay.
+const query = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (text) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => (query.value = text.trim()), text ? SEARCH_DEBOUNCE_MS : 0)
+})
+onUnmounted(() => clearTimeout(searchTimer))
+
+async function nextCharacters(
+  lastSeenId: string | null,
+  limit: number,
+): Promise<CharacterResponseDto[]> {
+  if (!query.value) return api.listCharacters({ limit, ...(lastSeenId ? { lastSeenId } : {}) })
+  const found = await find(query.value)
+  const from = lastSeenId ? found.findIndex((character) => character.id === lastSeenId) + 1 : 0
+  return found.slice(from, from + limit)
+}
+
 const list = useInfiniteList<CharacterView>({
   limit: PAGE_SIZE,
   getId: (character) => character.id,
   fetchPage: async ({ lastSeenId, limit }) => {
-    const chars = await api.listCharacters({ limit, ...(lastSeenId ? { lastSeenId } : {}) })
-    const views = chars.map((char) => toCharacterView(char))
+    const views = (await nextCharacters(lastSeenId, limit)).map((char) => toCharacterView(char))
     await Promise.all([resolveColors(views), ...views.map(resolveAvatar)])
     return { items: views }
   },
+  watch: [query],
 })
+
+// The characters stay on screen while a new search is running.
+const searching = computed(() => list.status.value === 'loading' && list.items.value.length > 0)
+const status = computed(() => (searching.value ? 'success' : list.status.value))
+
+// ── Editor ───────────────────────────────────────────────────────────────────
+const editing = ref<CharacterView | null>(null)
+const editorOpen = ref(false)
+const { save, remove } = useCharacterEdit()
 
 function onNew(): void {
   editing.value = null
@@ -90,61 +121,40 @@ function onClose(): void {
   editorOpen.value = false
 }
 
-async function onSave(payload: {
-  displayName: string
-  tagName: string
-  color: string | null | undefined
-}): Promise<void> {
+async function onSave(edit: CharacterEdit): Promise<void> {
   const target = editing.value
   if (!target) return
-  const prev = list.items.value
-  list.items.value = prev.map((char) =>
-    char.id === target.id
-      ? {
-          ...char,
-          displayName: payload.displayName,
-          tagName: payload.tagName,
-          color: payload.color,
-        }
-      : char,
-  )
-  onClose()
-  try {
-    const tasks: Promise<unknown>[] = []
-    if (payload.displayName !== target.displayName) {
-      tasks.push(api.updateCharacter(target.id, { name: payload.displayName }))
-    }
-    const tagPatch: UpdateTagDto = {}
-    if (payload.tagName !== target.tagName) tagPatch.name = payload.tagName
-    if (payload.color !== target.color) tagPatch.colorOverride = payload.color
-    if (target.tagId && (tagPatch.name !== undefined || tagPatch.colorOverride !== undefined)) {
-      tasks.push(api.updateTag(target.tagId, tagPatch))
-    }
-    await Promise.all(tasks)
-  } catch {
-    list.items.value = prev
+  const { avatar, ...fields } = edit
+  const changed: CharacterView = {
+    ...target,
+    ...fields,
+    ...(avatar ? { coverImageId: avatar.imageId, avatarUrl: avatar.url } : {}),
   }
+  const put = (view: CharacterView): void => {
+    list.items.value = list.items.value.map((char) => (char.id === view.id ? view : char))
+  }
+  put(changed)
+  onClose()
+  if (!(await save(target, edit))) put(target)
 }
 
 async function onDelete(): Promise<void> {
   const target = editing.value
   if (!target) return
-  const prev = list.items.value
-  list.items.value = prev.filter((char) => char.id !== target.id)
   onClose()
-  try {
-    await api.deleteCharacter(target.id)
-  } catch {
-    list.items.value = prev
-  }
+  if (!(await remove(target))) return
+  selection.removeMany([target.id])
+  list.items.value = list.items.value.filter((char) => char.id !== target.id)
 }
 
+// ── Selection ────────────────────────────────────────────────────────────────
 const countLabel = computed(() => `${list.items.value.length}${list.hasMore.value ? '+' : ''}`)
 
+// It stays when the search changes: several characters can be found one after another.
 const selection = useSelection('characters-selection')
+const seen = useSeenItems(list.items, (character) => character.id)
+const selectedIds = computed(() => [...selection.selected.value])
 const orderedIds = computed(() => list.items.value.map((char) => char.id))
-
-watch(orderedIds, (ids) => selection.prune(ids))
 
 function onSelect(id: string, mods: { shift: boolean; meta: boolean }): void {
   if (!canManageAnime.value) return
@@ -152,14 +162,15 @@ function onSelect(id: string, mods: { shift: boolean; meta: boolean }): void {
   else selection.toggle(id)
 }
 
-function onSelectAll(): void {
-  selection.selectAll(orderedIds.value)
+function onSelectAll(on = true): void {
+  if (on) selection.addMany(orderedIds.value)
+  else selection.removeMany(orderedIds.value)
 }
 
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape' && selection.count.value > 0 && !confirmOpen.value) {
-    selection.clear()
-  }
+  // In the search field Esc clears the field.
+  if (e.key !== 'Escape' || (e.target as HTMLElement).closest?.('input')) return
+  selection.clear()
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => {
@@ -173,33 +184,46 @@ const { marquee, onPointerDown: onMarqueeStart } = useMarqueeSelection({
   host: hostRef,
   hitTest: (rect) => listRef.value?.hitTest(rect) ?? [],
   selection,
-  ignore: '.char-card, button, a',
+  ignore: '.char-card, button, a, input',
   enabled: () => canManageAnime.value && view.value === 'cards',
 })
 
+// ── Actions for the selected ─────────────────────────────────────────────────
+const { running, run } = useBatch(selection)
+const joinNames = useNameList()
+const colorOpen = ref(false)
 const confirmOpen = ref(false)
-const deleting = ref(false)
+
+const selectedNames = computed(() =>
+  joinNames(selectedIds.value.map((id) => seen.get(id)?.displayName ?? '')),
+)
+
+async function onBatchColor(patch: UpdateTagDto): Promise<void> {
+  const done = await run(
+    selectedIds.value,
+    async (id) => {
+      const tagId = seen.get(id)?.tagId
+      if (!tagId) throw new Error('The character has no tag')
+      await api.updateTag(tagId, patch)
+    },
+    (n) => t('selection.colorChanged', { n }),
+  )
+  forget()
+  colorOpen.value = false
+  list.items.value = list.items.value.map((char) =>
+    done.includes(char.id) ? { ...char, color: patch.colorOverride } : char,
+  )
+}
 
 async function onConfirmDelete(): Promise<void> {
-  const ids = [...selection.selected.value]
-  if (!ids.length) {
-    confirmOpen.value = false
-    return
-  }
-  deleting.value = true
-  const prev = list.items.value
-  const removing = new Set(ids)
-  list.items.value = prev.filter((char) => !removing.has(char.id))
-  try {
-    const results = await Promise.allSettled(ids.map((id) => api.deleteCharacter(id)))
-    if (results.every((r) => r.status === 'rejected')) {
-      list.items.value = prev
-    }
-    selection.clear()
-  } finally {
-    deleting.value = false
-    confirmOpen.value = false
-  }
+  const done = await run(
+    selectedIds.value,
+    (id) => api.deleteCharacter(id),
+    (n) => t('selection.charactersDeleted', { n }),
+  )
+  forget()
+  confirmOpen.value = false
+  list.items.value = list.items.value.filter((char) => !done.includes(char.id))
 }
 </script>
 
@@ -219,6 +243,13 @@ async function onConfirmDelete(): Promise<void> {
           <h1 class="chars__title">{{ t('settings.charactersTitle') }}</h1>
         </div>
         <div class="chars__tools">
+          <LSearchField
+            v-model="search"
+            class="chars__search"
+            :placeholder="t('settings.findCharacter')"
+            :loading="searching"
+            @focusin="preload"
+          />
           <LSegmented v-model="view" :options="viewOptions" :label="t('settings.viewMode')" />
           <LButton v-if="canManageAnime" variant="primary" icon="plus" size="md" @click="onNew">
             {{ t('settings.newCharacter') }}
@@ -226,7 +257,15 @@ async function onConfirmDelete(): Promise<void> {
         </div>
       </header>
 
-      <LAsyncState :status="list.status.value" :error="list.error.value" @retry="list.retry()">
+      <LAsyncState :status="status" :error="list.error.value" @retry="list.retry()">
+        <template v-if="query" #empty>
+          <div class="chars__empty">
+            <p>{{ t('settings.noCharactersMatch') }}</p>
+            <LButton variant="secondary" size="sm" @click="search = ''">
+              {{ t('settings.clearSearch') }}
+            </LButton>
+          </div>
+        </template>
         <CharactersTable
           v-if="view === 'table'"
           :characters="list.items.value"
@@ -237,7 +276,6 @@ async function onConfirmDelete(): Promise<void> {
           @open="onOpen"
           @select="onSelect"
           @select-all="onSelectAll"
-          @clear="selection.clear()"
           @load-more="list.loadMore()"
         />
         <CharacterVirtual
@@ -269,13 +307,31 @@ async function onConfirmDelete(): Promise<void> {
       />
     </div>
 
-    <CharacterSelectionBar
+    <LSelectionBar
       v-if="canManageAnime"
+      fixed
       :count="selection.count.value"
       :total="list.items.value.length"
-      @select-all="onSelectAll"
+      @select-all="onSelectAll()"
       @clear="selection.clear()"
-      @delete="confirmOpen = true"
+    >
+      <LSelectionAction icon="droplet" :label="t('selection.color')" @click="colorOpen = true" />
+      <LSelectionAction
+        icon="trash"
+        danger
+        :label="t('common.delete')"
+        @click="confirmOpen = true"
+      />
+    </LSelectionBar>
+
+    <BatchTagModal
+      :open="colorOpen"
+      :title="t('selection.colorTitle')"
+      :subtitle="t('selection.appliesToCharacters', { n: selectedIds.length }, selectedIds.length)"
+      :categories="['character']"
+      :saving="running"
+      @save="onBatchColor"
+      @close="colorOpen = false"
     />
 
     <CharacterEditModal
@@ -287,32 +343,16 @@ async function onConfirmDelete(): Promise<void> {
       @close="onClose"
     />
 
-    <LModal
-      v-if="canManageAnime"
+    <LConfirm
       :open="confirmOpen"
-      :max-width="420"
-      labelled-by="chars-delete-title"
-      @close="confirmOpen = false"
-    >
-      <div class="chars__confirm">
-        <h2 id="chars-delete-title" class="chars__confirm-title">
-          {{ t('settings.deleteSelectedTitle') }}
-        </h2>
-        <p class="chars__confirm-body">
-          {{
-            t('settings.deleteSelectedBody', { n: selection.count.value }, selection.count.value)
-          }}
-        </p>
-        <div class="chars__confirm-actions">
-          <LButton variant="ghost" :disabled="deleting" @click="confirmOpen = false">
-            {{ t('common.cancel') }}
-          </LButton>
-          <LButton variant="danger" icon="trash" :loading="deleting" @click="onConfirmDelete">
-            {{ t('common.delete') }}
-          </LButton>
-        </div>
-      </div>
-    </LModal>
+      :title="t('settings.deleteSelectedTitle', { n: selectedIds.length }, selectedIds.length)"
+      :body="t('settings.deleteSelectedBody', { names: selectedNames })"
+      :confirm-label="t('common.delete')"
+      danger
+      :loading="running"
+      @confirm="onConfirmDelete"
+      @cancel="confirmOpen = false"
+    />
   </SettingsShell>
 </template>
 
@@ -345,8 +385,19 @@ async function onConfirmDelete(): Promise<void> {
 }
 .chars__tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.chars__search {
+  width: 240px;
+  height: 38px;
+}
+@media (max-width: 768px) {
+  .chars__tools,
+  .chars__search {
+    width: 100%;
+  }
 }
 .chars__eyebrow {
   font-size: 11px;
@@ -366,23 +417,15 @@ async function onConfirmDelete(): Promise<void> {
   justify-content: center;
   padding: 24px 0;
 }
-.chars__confirm {
-  padding: 22px;
-}
-.chars__confirm-title {
-  margin: 0 0 8px;
-  font-size: 17px;
-  font-weight: 600;
-}
-.chars__confirm-body {
-  margin: 0 0 20px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--color-text2);
-}
-.chars__confirm-actions {
+.chars__empty {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 60px 20px;
+  color: var(--color-muted);
+  font-size: 13.5px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-m);
 }
 </style>

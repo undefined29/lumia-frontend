@@ -9,6 +9,12 @@ export interface TagView {
   color?: string
 }
 
+/** A tag in the list of all tags. */
+export interface TagRow extends TagView {
+  id: number
+  count: number
+}
+
 export type TagGroups = Partial<Record<TagCategory, TagView[]>>
 
 export interface ImageView {
@@ -88,6 +94,20 @@ export interface CharacterView {
   usedInCount: number
   /** null: the colour of the category. undefined: not known yet. */
   color: string | null | undefined
+}
+
+export interface AvatarChoice {
+  imageId: string
+  url: string
+}
+
+/** What was entered in the character dialog. */
+export interface CharacterEdit {
+  displayName: string
+  tagName: string
+  color: string | null | undefined
+  /** Only when another image was picked. */
+  avatar: AvatarChoice | null
 }
 
 export interface UserView {

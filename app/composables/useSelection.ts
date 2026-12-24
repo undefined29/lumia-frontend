@@ -66,6 +66,12 @@ export function useSelection(namespace: string) {
     commit(next)
   }
 
+  function removeMany(ids: string[]): void {
+    const next = new Set(selected.value)
+    for (const id of ids) next.delete(id)
+    commit(next)
+  }
+
   function clear(): void {
     selected.value = new Set()
     active.value = false
@@ -96,6 +102,7 @@ export function useSelection(namespace: string) {
     selectAll,
     setSelection,
     addMany,
+    removeMany,
     clear,
     prune,
   }

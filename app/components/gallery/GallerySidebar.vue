@@ -111,6 +111,7 @@ watch(
   { immediate: true },
 )
 
+const { find: findCharacters } = useCharacterSearch()
 const charSearch = ref('')
 const charResults = ref<CharacterView[]>([])
 const charSearching = ref(false)
@@ -186,8 +187,8 @@ function characterCount(c: CharacterView): number {
 
 async function runCharSearch(query: string): Promise<void> {
   try {
-    const rows = await api.listCharacters({ name: query, limit: 50 })
-    const views = rows.map((c) => toCharacterView(c))
+    const rows = await findCharacters(query)
+    const views = rows.slice(0, 50).map((c) => toCharacterView(c))
     await resolveCharacterAvatars(views)
     if (charSearch.value.trim() === query) charResults.value = views
   } finally {

@@ -28,7 +28,8 @@
     "clearAll": "Clear all",
     "back": "Back",
     "loading": "Loading…",
-    "remove": "Remove"
+    "remove": "Remove",
+    "andMore": "{names} and {n} more"
   },
   "state": {
     "loadingTitle": "Loading",
@@ -319,14 +320,17 @@
   "charEdit": {
     "title": "EDIT CHARACTER",
     "avatar": "AVATAR",
-    "avatarHint": "PNG · JPG · 256×256+",
     "displayName": "DISPLAY NAME",
     "displayNameHint": "SHOWN IN DROPDOWNS AND CARDS",
     "tagName": "TAG NAME",
     "tagNameHint": "USED IN SEARCH · SNAKE_CASE · NO SPACES",
     "usedIn": "Used in {count} image(s)",
     "usedInSub": "changes apply everywhere",
-    "deleteCharacter": "Delete character"
+    "deleteCharacter": "Delete character",
+    "pickAvatar": "CHOOSE AVATAR",
+    "changeAvatar": "Change",
+    "soloOnly": "Alone in the picture",
+    "deleteQuestion": "Delete “{name}”? The images and the tag stay."
   },
   "settings": {
     "section": "SETTINGS",
@@ -399,12 +403,11 @@
     "newCharacter": "New character",
     "selectCharacter": "Select character",
     "character": "CHARACTER",
-    "selectAllCharacters": "Select all loaded",
     "viewMode": "List view",
     "viewCards": "Cards",
     "viewTable": "Table",
-    "deleteSelectedTitle": "Delete characters?",
-    "deleteSelectedBody": "{n} selected character will be permanently deleted. This can't be undone. | {n} selected characters will be permanently deleted. This can't be undone.",
+    "deleteSelectedTitle": "Delete {n} characters? | Delete {n} character? | Delete {n} characters?",
+    "deleteSelectedBody": "{names}. The images and tags stay.",
     "usedIn": "used in {n} | used in {n} | used in {n}",
     "perm": {
       "uploadImages": {
@@ -423,7 +426,12 @@
         "label": "Delete others' images",
         "desc": "Permanently remove images uploaded by other users."
       }
-    }
+    },
+    "findCharacter": "Name or tag…",
+    "noCharactersMatch": "No characters found.",
+    "clearSearch": "Clear search",
+    "selectAllRows": "Select all loaded",
+    "selectRow": "Select"
   },
   "selection": {
     "label": "Selection actions",
@@ -459,7 +467,37 @@
     "noCharacterOnImage": "This image has no character tags to set an avatar for.",
     "setCover": "Set as cover",
     "coverTitle": "Set as anime cover",
-    "coverSub": "Pick which anime uses this image as its cover"
+    "coverSub": "Pick which anime uses this image as its cover",
+    "someFailed": "Failed: {n} of {total}. Please try again.",
+    "color": "Color",
+    "colorTitle": "Tag color",
+    "colorChanged": "Color changed: {n}",
+    "charactersDeleted": "Characters deleted: {n}",
+    "appliesToCharacters": "Applies to {n} characters | Applies to {n} character | Applies to {n} characters",
+    "editTags": "Category and color",
+    "editTagsTitle": "Category and color of tags",
+    "tagsChanged": "Tags changed: {n}",
+    "appliesToTags": "Applies to {n} tags | Applies to {n} tag | Applies to {n} tags",
+    "more": "More",
+    "download": "Download",
+    "addFavorite": "Add to favorites",
+    "removeFavorite": "Remove from favorites",
+    "favoriteAdded": "Added to favorites: {n}",
+    "favoriteRemoved": "Removed from favorites: {n}",
+    "tagsApplied": "Images with changed tags: {n}",
+    "unlink": "Unlink from episode",
+    "unlinkTitle": "Unlink {n} images from their episodes? | Unlink {n} image from its episode? | Unlink {n} images from their episodes?",
+    "unlinkBody": "The images themselves stay. To link them again, use “Mark as episode”.",
+    "unlinked": "Unlinked from episodes: {n}",
+    "markFanart": "This is fan art",
+    "markScreenshot": "These are screenshots",
+    "markedFanart": "Marked as fan art: {n}",
+    "markedScreenshot": "Marked as screenshots: {n}",
+    "imagesDeleted": "Images deleted: {n}"
+  },
+  "download": {
+    "progress": "Downloading {done} of {total} · {size}",
+    "failed": "Couldn't download: {n}"
   },
   "errors": {
     "corruptedImage": "One of the files is a corrupted or unsupported image.",
@@ -467,6 +505,7 @@
     "noFilesUploaded": "No files were uploaded.",
     "notEnoughPermissions": "You don't have permission to upload.",
     "uploadFailed": "Upload failed. Please try again.",
-    "rateLimited": "Too many requests. Please slow down and try again in a moment."
+    "rateLimited": "Too many requests. Please slow down and try again in a moment.",
+    "saveFailed": "Couldn't save. Please try again."
   }
 }

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, useTemplateRef } from 'vue'
 import type { LibraryItem } from '~/types/view'
-import type { SeasonResponseDto } from '~/types/season'
+import type { SeasonResponseDto, UpdateSeasonDto } from '~/types/season'
 import type { SeriesResponseDto } from '~/types/series'
 import { ApiError } from '~/types/api'
 import { deriveSeriesAggregates } from '~/utils/adapters'
-import { imageUrlFromKey, thumbUrlFromKey } from '~/utils/format'
+import { imageUrlFromKey, shikimoriUrl, thumbUrlFromKey } from '~/utils/format'
 import {
   CARD_SHAPES,
   LIBRARY_SORTS,
@@ -55,6 +55,7 @@ async function loadItem(dto: SeriesResponseDto, imagesCount: number): Promise<Li
     coverUrl: thumbUrlFromKey(cover?.storageKey, baseCdnUrl, true) || null,
     coverFullUrl: imageUrlFromKey(cover?.storageKey, baseCdnUrl) || null,
     imagesCount,
+    shikimoriId: seasons.find((season) => season.shikimoriId)?.shikimoriId ?? null,
     dto,
   }
 }
@@ -163,16 +164,20 @@ function closeMenu(): void {
   menu.value = { ...menu.value, open: false }
 }
 
-const editor = ref<{
-  create: () => void
-  edit: (
-    series: SeriesResponseDto,
-    coverUrl: string | null,
-    inside: { seasons: number; episodes: number; images: number },
-  ) => void
-} | null>(null)
-function editItem(item: LibraryItem): void {
-  editor.value?.edit(item.dto, item.coverUrl, {
+/** Closes the menu and does it with the anime it was about. */
+function ctx(action: (item: LibraryItem) => unknown): void {
+  closeMenu()
+  if (menu.value.item) action(menu.value.item)
+}
+const { copyLink, copyText } = useCopyLink()
+const hrefOf = (item: LibraryItem): string => localePath(`/library/${item.id}`)
+function openTab(url: string): void {
+  window.open(url, '_blank', 'noopener')
+}
+
+const editor = useTemplateRef('editor')
+function openEditor(how: 'edit' | 'pickCover' | 'askDelete', item: LibraryItem): void {
+  editor.value?.[how](item.dto, item.coverUrl, {
     seasons: item.seasonsCount,
     episodes: item.episodesCount,
     images: item.imagesCount,
@@ -189,11 +194,45 @@ function onDeleted(id: string): void {
   resource.data.value = (resource.data.value ?? []).filter((item) => item.id !== id)
 }
 
+// ── New seasons ──────────────────────────────────────────────────────────────
+const seasonOpen = ref(false)
+const seasonFor = ref<{ dto: SeriesResponseDto; seasons: SeasonResponseDto[] } | null>(null)
+const savingSeason = ref(false)
+const seasonError = ref<string | null>(null)
+
+async function openNewSeason({ dto }: LibraryItem): Promise<void> {
+  // Their numbers are needed for the next one.
+  const seasons = await api.listSeasons(dto.id).catch(() => null)
+  if (!seasons) return
+  seasonFor.value = { dto, seasons }
+  seasonError.value = null
+  seasonOpen.value = true
+}
+async function createSeason(payload: UpdateSeasonDto & { number: number }): Promise<void> {
+  const target = seasonFor.value
+  if (!target) return
+  savingSeason.value = true
+  try {
+    const { number, title } = payload
+    await api.createSeason(target.dto.id, { number, title: title ?? undefined })
+    seasonOpen.value = false
+    await onSaved(target.dto)
+  } catch (error: unknown) {
+    seasonError.value =
+      error instanceof ApiError && error.message ? error.message : t('library.createSeasonFailed')
+  } finally {
+    savingSeason.value = false
+  }
+}
+
+/** The anime that gets the imported season; null to import a new anime. */
+const importInto = ref<SeriesResponseDto | null>(null)
 const importOpen = ref(false)
 const importing = ref(false)
 const importError = ref<string | null>(null)
 
-function openImport(): void {
+function openImport(into: SeriesResponseDto | null = null): void {
+  importInto.value = into
   importError.value = null
   importOpen.value = true
 }
@@ -202,9 +241,12 @@ async function submitImport(url: string): Promise<void> {
   importing.value = true
   importError.value = null
   try {
-    await api.importSeries(url)
+    const into = importInto.value
+    if (into) await api.importSeason(into.id, url)
+    else await api.importSeries(url)
     importOpen.value = false
-    await resource.retry()
+    if (into) await onSaved(into)
+    else await resource.retry()
   } catch (error: unknown) {
     importError.value = error instanceof ApiError ? error.message : t('library.importFailed')
   } finally {
@@ -399,15 +441,46 @@ useSeoMeta({
     </div>
 
     <LContextMenu :open="menu.open" :x="menu.x" :y="menu.y" @close="closeMenu">
+      <LMenuItem icon="external" @select="ctx((item) => openTab(hrefOf(item)))">{{
+        t('gallery.openInTab')
+      }}</LMenuItem>
       <LMenuItem
         icon="grid"
         :disabled="!menu.item?.imagesCount"
-        @select="(closeMenu(), navigateTo(toSeries(menu.item!)))"
+        @select="ctx((item) => navigateTo(toSeries(item)))"
         >{{ t('tagEdit.toImages') }}</LMenuItem
       >
-      <LMenuItem v-if="canManageAnime" icon="edit" @select="(closeMenu(), editItem(menu.item!))">{{
-        t('library.editSeries')
+      <LMenuItem
+        v-if="menu.item?.shikimoriId"
+        icon="globe"
+        @select="ctx((item) => openTab(shikimoriUrl(item.shikimoriId!)))"
+        >{{ t('library.openShikimori') }}</LMenuItem
+      >
+      <LMenuDivider />
+      <LMenuItem icon="link" @select="ctx((item) => copyLink(hrefOf(item)))">{{
+        t('image.copyLink')
       }}</LMenuItem>
+      <LMenuItem icon="copy" @select="ctx((item) => copyText(item.title))">{{
+        t('library.copyTitle')
+      }}</LMenuItem>
+      <template v-if="canManageAnime">
+        <LMenuDivider />
+        <LMenuItem icon="edit" @select="ctx((item) => openEditor('edit', item))">{{
+          t('library.editSeries')
+        }}</LMenuItem>
+        <LMenuItem icon="picture" @select="ctx((item) => openEditor('pickCover', item))">{{
+          t('library.pickCover')
+        }}</LMenuItem>
+        <LMenuDivider />
+        <LMenuItem icon="plus" @select="ctx(openNewSeason)">{{ t('library.newSeason') }}</LMenuItem>
+        <LMenuItem icon="download" @select="ctx((item) => openImport(item.dto))">{{
+          t('library.importSeasonTitle')
+        }}</LMenuItem>
+        <LMenuDivider />
+        <LMenuItem icon="trash" danger @select="ctx((item) => openEditor('askDelete', item))">{{
+          t('library.deleteSeries')
+        }}</LMenuItem>
+      </template>
     </LContextMenu>
 
     <SeriesEditor
@@ -416,9 +489,20 @@ useSeoMeta({
       @created="navigateTo(localePath(`/library/${$event.id}`))"
       @deleted="onDeleted"
     />
+    <SeasonEditModal
+      :open="seasonOpen"
+      :season="null"
+      :siblings="seasonFor?.seasons ?? []"
+      :episodes-count="0"
+      :images-count="0"
+      :saving="savingSeason"
+      :error="seasonError"
+      @submit="createSeason"
+      @close="seasonOpen = false"
+    />
     <ImportShikimoriModal
       :open="importOpen"
-      :title="t('library.importTitle')"
+      :title="t(importInto ? 'library.importSeasonTitle' : 'library.importTitle')"
       :saving="importing"
       :error="importError"
       @submit="submitImport"

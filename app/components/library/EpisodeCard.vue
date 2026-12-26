@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{ episode: EpisodeView; editable?: boolea
 const emit = defineEmits<{
   select: [episode: EpisodeView]
   edit: [episode: EpisodeView]
+  menu: [episode: EpisodeView, position: { x: number; y: number }]
 }>()
 
 const { t } = useI18n()
@@ -44,7 +45,11 @@ function onEdit(): void {
 </script>
 
 <template>
-  <div class="ep-wrap" :class="{ 'ep-wrap--editable': editable }">
+  <div
+    class="ep-wrap"
+    :class="{ 'ep-wrap--editable': editable }"
+    @contextmenu.prevent="emit('menu', episode, { x: $event.clientX, y: $event.clientY })"
+  >
     <button
       type="button"
       class="ep"

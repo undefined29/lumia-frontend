@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, watch, onUnmounted } from 'vue'
 import type { SeasonResponseDto, UpdateSeasonDto } from '~/types/season'
 import type { SeriesResponseDto } from '~/types/series'
 import type { AnimeView, SeasonView, EpisodeView } from '~/types/view'
 import { ApiError } from '~/types/api'
 import { deriveSeriesAggregates } from '~/utils/adapters'
-import { imageUrlFromKey, thumbUrlFromKey } from '~/utils/format'
+import { imageUrlFromKey, shikimoriUrl, thumbUrlFromKey } from '~/utils/format'
 import { parseLibraryLayout } from '~/utils/libraryLayout'
 import { analyzeImageLuminance, isLightLuminance } from '~/utils/luminance'
 
@@ -316,11 +316,49 @@ const { running, run } = useBatch(selection)
 const selectedEpisodes = computed(() =>
   episodes.value.filter((episode) => selection.selected.value.has(episode.id)),
 )
-const selectedImages = computed(() =>
-  selectedEpisodes.value.reduce((sum, episode) => sum + episode.imagesCount, 0),
-)
 const batchMode = ref<'renumber' | 'move' | null>(null)
-const deleteOpen = ref(false)
+/** The episodes that the open dialog is about. */
+const batchEpisodes = shallowRef<EpisodeView[]>([])
+function openBatch(mode: 'renumber' | 'move', about: EpisodeView[]): void {
+  batchEpisodes.value = about
+  batchMode.value = mode
+}
+
+// ── Questions before deleting ────────────────────────────────────────────────
+interface Question {
+  title: string
+  body: () => string
+  act: () => Promise<void>
+}
+const question = shallowRef<Question | null>(null)
+const questionOpen = ref(false)
+function ask(next: Question): void {
+  question.value = next
+  questionOpen.value = true
+}
+async function onConfirmed(): Promise<void> {
+  try {
+    await question.value?.act()
+  } finally {
+    questionOpen.value = false
+  }
+}
+const imagesStay = (n: number): string => (n ? t('library.imagesStay', { n }, n) : '')
+
+function askDeleteEpisodes(about: EpisodeView[]): void {
+  ask({
+    title: t('library.deleteEpisodesTitle', { n: about.length }, about.length),
+    body: () => imagesStay(about.reduce((sum, episode) => sum + episode.imagesCount, 0)),
+    act: async () => {
+      await run(
+        about.map((e) => e.id),
+        (id) => api.deleteEpisode(id),
+        (n) => t('library.episodesDeleted', { n }),
+      )
+      await episodesResource.refresh()
+    },
+  })
+}
 
 function onSelect(id: string, mods: { shift: boolean; meta: boolean }): void {
   if (mods.shift) {
@@ -348,29 +386,19 @@ async function onRenumber(numbers: Map<string, number>): Promise<void> {
 }
 async function onMove(seasonId: string): Promise<void> {
   await run(
-    selectedEpisodes.value.map((e) => e.id),
+    batchEpisodes.value.map((e) => e.id),
     (id) => api.updateEpisode(id, { seasonId }),
     (n) => t('library.episodesMoved', { n }),
   )
   batchMode.value = null
   await episodesResource.refresh()
 }
-async function onDeleteSelected(): Promise<void> {
-  await run(
-    selectedEpisodes.value.map((e) => e.id),
-    (id) => api.deleteEpisode(id),
-    (n) => t('library.episodesDeleted', { n }),
-  )
-  deleteOpen.value = false
-  await episodesResource.refresh()
-}
-
 function episodeQueryLabel(episode: EpisodeView): string {
   return `E${String(episode.number).padStart(2, '0')} · ${episode.title}`
 }
 
-function openEpisode(episode: EpisodeView): void {
-  navigateTo({
+function episodeImages(episode: EpisodeView) {
+  return {
     path: localePath('/'),
     query: {
       seriesId: seriesId.value,
@@ -379,6 +407,77 @@ function openEpisode(episode: EpisodeView): void {
       seasonLabel: activeSeason.value?.title || undefined,
       episodeId: episode.id,
       episodeLabel: episodeQueryLabel(episode),
+    },
+  }
+}
+function openEpisode(episode: EpisodeView): void {
+  void navigateTo(episodeImages(episode))
+}
+
+// ── Right click ──────────────────────────────────────────────────────────────
+const { copyLink, copyText } = useCopyLink()
+const toasts = useToasts()
+function openTab(url: string): void {
+  window.open(url, '_blank', 'noopener')
+}
+
+const menu = ref({ open: false, x: 0, y: 0 })
+/** The episodes the menu is about; none when it is about the season. */
+const menuEpisodes = shallowRef<EpisodeView[]>([])
+const single = computed(() => (menuEpisodes.value.length === 1 ? menuEpisodes.value[0]! : null))
+
+// On one of several selected episodes it is about all of them, as in the gallery.
+function openEpisodeMenu(episode: EpisodeView, position: { x: number; y: number }): void {
+  menuEpisodes.value = selection.selected.value.has(episode.id) ? selectedEpisodes.value : [episode]
+  menu.value = { open: true, ...position }
+}
+function openSeasonMenu(id: string, event: MouseEvent): void {
+  selectSeason(id)
+  menuEpisodes.value = []
+  menu.value = { open: true, x: event.clientX, y: event.clientY }
+}
+function closeMenu(): void {
+  menu.value = { ...menu.value, open: false }
+}
+/** Closes the menu and does it with the episodes it was about. */
+function ctx(action: (about: EpisodeView[]) => unknown): void {
+  closeMenu()
+  action(menuEpisodes.value)
+}
+
+const episodeHref = (episode: EpisodeView): string => router.resolve(episodeImages(episode)).href
+const seasonLocation = computed(() => ({
+  path: localePath(`/library/${seriesId.value}`),
+  query: { season: activeSeasonId.value ?? undefined },
+}))
+const seasonImages = computed(() => ({
+  path: localePath('/'),
+  query: {
+    seriesId: seriesId.value,
+    seriesTitle: anime.value?.title || undefined,
+    seasonId: activeSeasonId.value || undefined,
+    seasonLabel: activeSeason.value?.title || undefined,
+  },
+}))
+function askDeleteSeason(): void {
+  const season = activeSeasonDto.value
+  if (!season) return
+  ask({
+    title: `${t('library.deleteSeason')}: ${activeSeason.value?.title ?? ''}`,
+    // The episodes may still be loading.
+    body: () => {
+      const n = episodes.value.length
+      const inside = n
+        ? t('library.deleteEpisodesInside', { episodes: t('library.episodesCount', { n }, n) })
+        : ''
+      return [t('library.deleteSeasonConfirm'), inside, imagesStay(seasonImagesCount.value)]
+        .filter(Boolean)
+        .join(' ')
+    },
+    act: async () => {
+      seasonTarget.value = season
+      await deleteSeason()
+      if (seasonError.value) toasts.push(seasonError.value, { tone: 'error' })
     },
   })
 }
@@ -489,6 +588,7 @@ useSeoMeta({
               :class="{ 'tab--active': season.id === activeSeasonId }"
               :aria-current="season.id === activeSeasonId ? 'true' : undefined"
               @click="selectSeason(season.id)"
+              @contextmenu.prevent="openSeasonMenu(season.id, $event)"
             >
               {{ season.title }}
             </button>
@@ -573,6 +673,7 @@ useSeoMeta({
                 $event.isEmpty && canManageAnime ? openEpisodeForm($event) : openEpisode($event)
               "
               @edit="openEpisodeForm"
+              @menu="openEpisodeMenu"
               @select="onSelect"
               @select-all="onSelectAll"
             />
@@ -586,6 +687,7 @@ useSeoMeta({
                 :editable="canManageAnime"
                 @select="openEpisode"
                 @edit="openEpisodeForm"
+                @menu="openEpisodeMenu"
               />
             </div>
           </LAsyncState>
@@ -633,7 +735,7 @@ useSeoMeta({
     />
     <EpisodesBatchModal
       :mode="batchMode"
-      :selected="selectedEpisodes"
+      :selected="batchEpisodes"
       :siblings="episodes"
       :series-id="seriesId"
       :season-id="activeSeasonId"
@@ -643,19 +745,109 @@ useSeoMeta({
       @close="batchMode = null"
     />
     <LConfirm
-      :open="deleteOpen"
-      :title="
-        t('library.deleteEpisodesTitle', { n: selectedEpisodes.length }, selectedEpisodes.length)
-      "
-      :body="
-        selectedImages ? t('library.imagesStay', { n: selectedImages }, selectedImages) : undefined
-      "
+      :open="questionOpen"
+      :title="question?.title ?? ''"
+      :body="question?.body()"
       :confirm-label="t('common.delete')"
       danger
-      :loading="running"
-      @confirm="onDeleteSelected"
-      @cancel="deleteOpen = false"
+      :loading="running || deletingSeason"
+      @confirm="onConfirmed"
+      @cancel="questionOpen = false"
     />
+    <LContextMenu :open="menu.open" :x="menu.x" :y="menu.y" @close="closeMenu">
+      <template v-if="menuEpisodes.length">
+        <div v-if="!single" class="ctx-count mono">
+          {{ t('selection.selected') }}: {{ menuEpisodes.length }}
+        </div>
+        <template v-if="single">
+          <LMenuItem
+            icon="grid"
+            :disabled="single.isEmpty"
+            @select="ctx(([episode]) => openEpisode(episode!))"
+            >{{ t('tagEdit.toImages') }}</LMenuItem
+          >
+          <LMenuItem
+            icon="external"
+            :disabled="single.isEmpty"
+            @select="ctx(([episode]) => openTab(episodeHref(episode!)))"
+            >{{ t('gallery.openInTab') }}</LMenuItem
+          >
+          <LMenuItem
+            v-if="canManageAnime && layout.episodesView === 'table'"
+            icon="check"
+            @select="ctx(([episode]) => selection.toggle(episode!.id))"
+            >{{
+              t(selection.selected.value.has(single.id) ? 'gallery.deselect' : 'gallery.select')
+            }}</LMenuItem
+          >
+          <LMenuDivider />
+          <LMenuItem icon="link" @select="ctx(([episode]) => copyLink(episodeHref(episode!)))">{{
+            t('image.copyLink')
+          }}</LMenuItem>
+          <LMenuItem icon="copy" @select="ctx(([episode]) => copyText(episode!.title))">{{
+            t('library.copyTitle')
+          }}</LMenuItem>
+        </template>
+        <template v-if="canManageAnime">
+          <LMenuDivider />
+          <LMenuItem
+            v-if="single"
+            icon="edit"
+            @select="ctx(([episode]) => openEpisodeForm(episode!))"
+            >{{ t('library.editEpisode') }}</LMenuItem
+          >
+          <LMenuItem v-else icon="sort" @select="ctx((about) => openBatch('renumber', about))">{{
+            t('library.renumber')
+          }}</LMenuItem>
+          <LMenuItem
+            v-if="animeEditing"
+            icon="arrowR"
+            @select="ctx((about) => openBatch('move', about))"
+            >{{ t('library.move') }}</LMenuItem
+          >
+          <LMenuDivider />
+          <LMenuItem icon="trash" danger @select="ctx(askDeleteEpisodes)">{{
+            t('selection.delete')
+          }}</LMenuItem>
+        </template>
+      </template>
+      <template v-else>
+        <LMenuItem
+          icon="grid"
+          :disabled="!seasonImagesCount"
+          @select="ctx(() => navigateTo(seasonImages))"
+          >{{ t('tagEdit.toImages') }}</LMenuItem
+        >
+        <LMenuItem
+          icon="external"
+          @select="ctx(() => openTab(router.resolve(seasonLocation).href))"
+          >{{ t('gallery.openInTab') }}</LMenuItem
+        >
+        <LMenuItem
+          v-if="activeSeasonDto?.shikimoriId"
+          icon="globe"
+          @select="ctx(() => openTab(shikimoriUrl(activeSeasonDto!.shikimoriId!)))"
+          >{{ t('library.openShikimori') }}</LMenuItem
+        >
+        <LMenuDivider />
+        <LMenuItem icon="link" @select="ctx(() => copyLink(router.resolve(seasonLocation).href))">{{
+          t('image.copyLink')
+        }}</LMenuItem>
+        <template v-if="canManageAnime">
+          <LMenuDivider />
+          <LMenuItem icon="edit" @select="ctx(() => openSeason(activeSeasonDto))">{{
+            t('library.editSeason')
+          }}</LMenuItem>
+          <LMenuItem icon="plus" @select="ctx(() => openEpisodeForm(null))">{{
+            t('library.addEpisodes')
+          }}</LMenuItem>
+          <LMenuDivider />
+          <LMenuItem icon="trash" danger @select="ctx(askDeleteSeason)">{{
+            t('library.deleteSeason')
+          }}</LMenuItem>
+        </template>
+      </template>
+    </LContextMenu>
     <LSelectionBar
       v-if="canManageAnime"
       fixed
@@ -667,19 +859,19 @@ useSeoMeta({
       <LSelectionAction
         icon="sort"
         :label="t('library.renumber')"
-        @click="batchMode = 'renumber'"
+        @click="openBatch('renumber', selectedEpisodes)"
       />
       <LSelectionAction
         v-if="animeEditing"
         icon="arrowR"
         :label="t('library.move')"
-        @click="batchMode = 'move'"
+        @click="openBatch('move', selectedEpisodes)"
       />
       <LSelectionAction
         icon="trash"
         danger
         :label="t('selection.delete')"
-        @click="deleteOpen = true"
+        @click="askDeleteEpisodes(selectedEpisodes)"
       />
     </LSelectionBar>
   </div>
@@ -785,6 +977,11 @@ useSeoMeta({
   display: flex;
   align-items: center;
   margin-bottom: var(--space-4);
+}
+.ctx-count {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  color: var(--color-muted);
 }
 .none {
   padding: 40px 0;

@@ -5,6 +5,7 @@ const props = defineProps<{ open: boolean; x: number; y: number }>()
 const emit = defineEmits<{ close: [] }>()
 
 const VIEWPORT_MARGIN = 8
+let openedAt = 0
 
 const menu = ref<HTMLElement | null>(null)
 const style = ref<Record<string, string>>({})
@@ -31,6 +32,7 @@ watch(
   () => [props.open, props.x, props.y] as const,
   ([open]) => {
     if (!open) return
+    openedAt = performance.now()
     reposition()
     void nextTick(() => reposition())
   },
@@ -44,7 +46,11 @@ function onDocPointer(e: MouseEvent): void {
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') emit('close')
 }
+// Scrolling that was going on when the menu opened runs on for a moment.
+const SETTLE_MS = 200
+
 function onDismiss(e: Event): void {
+  if (e.type === 'scroll' && performance.now() - openedAt < SETTLE_MS) return
   // The menu itself scrolls in a low window.
   if (props.open && !menu.value?.contains(e.target as Node)) emit('close')
 }

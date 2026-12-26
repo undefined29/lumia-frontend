@@ -32,7 +32,9 @@
     "andMore": "{names} and {n} more",
     "less": "{what}: less",
     "more": "{what}: more",
-    "reset": "Reset"
+    "reset": "Reset",
+    "copied": "Copied",
+    "notCopied": "The browser didn't allow copying"
   },
   "state": {
     "loadingTitle": "Loading",
@@ -274,7 +276,10 @@
     "moveEpisodesHint": "Images move with their episodes. If a number is taken there, the episode becomes the next one.",
     "noOtherSeason": "There is no other season here.",
     "episodesMoved": "Episodes moved: {n}",
-    "frame": "Frame"
+    "frame": "Frame",
+    "openShikimori": "Open on Shikimori",
+    "copyTitle": "Copy title",
+    "coverChanged": "Cover changed"
   },
   "gallery": {
     "title": "Gallery",

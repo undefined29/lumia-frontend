@@ -32,7 +32,9 @@
     "andMore": "{names} и ещё {n}",
     "less": "{what}: меньше",
     "more": "{what}: больше",
-    "reset": "Сбросить"
+    "reset": "Сбросить",
+    "copied": "Скопировано",
+    "notCopied": "Браузер не дал скопировать"
   },
   "state": {
     "loadingTitle": "Загрузка",
@@ -274,7 +276,10 @@
     "moveEpisodesHint": "Картинки переедут вместе с сериями. Если номер там занят, серия станет следующей.",
     "noOtherSeason": "Здесь нет другого сезона.",
     "episodesMoved": "Перенесено серий: {n}",
-    "frame": "Кадр"
+    "frame": "Кадр",
+    "openShikimori": "Открыть на Shikimori",
+    "copyTitle": "Скопировать название",
+    "coverChanged": "Обложка изменена"
   },
   "gallery": {
     "title": "Галерея",

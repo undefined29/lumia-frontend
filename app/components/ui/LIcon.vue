@@ -30,6 +30,7 @@ const ICONS: Record<string, string> = {
   shuffle: 'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3',
   arrowUp: 'M12 19V5M6 11l6-6 6 6',
   arrowDown: 'M12 5v14M6 13l6 6 6-6',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4 21a8 8 0 0 1 16 0',
   disc: 'M5 4l14 6.5L5 17l3-6.5L5 4z',
   key: 'M14 7a4 4 0 1 1-4 4l-7 7v3h3v-2h2v-2h2l1-1',

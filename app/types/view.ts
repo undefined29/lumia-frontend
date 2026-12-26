@@ -63,6 +63,8 @@ export interface AnimeView {
 /** An anime of the library. */
 export interface LibraryItem extends AnimeView {
   imagesCount: number
+  /** Of the first season that has one. */
+  shikimoriId: number | null
   dto: SeriesResponseDto
 }
 

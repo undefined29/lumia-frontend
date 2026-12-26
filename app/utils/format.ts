@@ -87,3 +87,7 @@ export function discordIdFromAvatarUrl(url: string | null): string | null {
   const match = url?.match(/\/avatars\/(\d+)\//)
   return match?.[1] ?? null
 }
+
+export function shikimoriUrl(id: number): string {
+  return `https://shikimori.one/animes/${id}`
+}

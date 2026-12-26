@@ -32,7 +32,9 @@
     "andMore": "{names} und {n} weitere",
     "less": "{what}: weniger",
     "more": "{what}: mehr",
-    "reset": "Zurücksetzen"
+    "reset": "Zurücksetzen",
+    "copied": "Kopiert",
+    "notCopied": "Der Browser hat das Kopieren nicht erlaubt"
   },
   "state": {
     "loadingTitle": "Wird geladen",
@@ -274,7 +276,10 @@
     "moveEpisodesHint": "Bilder ziehen mit um. Ist eine Nummer dort vergeben, wird die Episode zur nächsten.",
     "noOtherSeason": "Hier gibt es keine andere Staffel.",
     "episodesMoved": "Episoden verschoben: {n}",
-    "frame": "Bild"
+    "frame": "Bild",
+    "openShikimori": "Auf Shikimori öffnen",
+    "copyTitle": "Titel kopieren",
+    "coverChanged": "Cover geändert"
   },
   "gallery": {
     "title": "Galerie",

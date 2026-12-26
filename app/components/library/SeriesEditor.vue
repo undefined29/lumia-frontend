@@ -29,6 +29,8 @@ const saving = ref(false)
 const deleting = ref(false)
 const error = ref<string | null>(null)
 const picking = ref(false)
+/** Opened for one thing only, without the form. */
+const only = ref<'cover' | 'delete' | null>(null)
 const pickerTitle = useId()
 
 const titleRus = ref('')
@@ -50,6 +52,7 @@ function start(series: SeriesResponseDto | null): void {
   rating.value = series?.rating && !Number.isNaN(Number(series.rating)) ? Number(series.rating) : ''
   cover.value = null
   picking.value = false
+  only.value = null
   error.value = null
   open.value = true
 }
@@ -58,7 +61,35 @@ function edit(series: SeriesResponseDto, coverUrl: string | null, inside: Conten
   contents.value = inside
   if (series.coverImageId) cover.value = { imageId: series.coverImageId, url: coverUrl ?? '' }
 }
-defineExpose({ create: () => start(null), edit })
+function pickCover(series: SeriesResponseDto, coverUrl: string | null, inside: Contents): void {
+  edit(series, coverUrl, inside)
+  only.value = 'cover'
+  picking.value = true
+}
+function askDelete(series: SeriesResponseDto, coverUrl: string | null, inside: Contents): void {
+  edit(series, coverUrl, inside)
+  only.value = 'delete'
+}
+defineExpose({ create: () => start(null), edit, pickCover, askDelete })
+
+function closePicker(): void {
+  picking.value = false
+  if (only.value === 'cover') open.value = false
+}
+async function onPick(choice: AvatarChoice): Promise<void> {
+  cover.value = choice
+  if (only.value !== 'cover' || !target.value) {
+    picking.value = false
+    return
+  }
+  try {
+    emit('saved', await api.updateSeries(target.value.id, { coverImageId: choice.imageId }))
+    toasts.push(t('library.coverChanged'), { tone: 'success' })
+  } catch {
+    toasts.push(t('library.saveFailed'), { tone: 'error' })
+  }
+  closePicker()
+}
 
 async function submit(): Promise<void> {
   saving.value = true
@@ -125,7 +156,7 @@ async function remove(): Promise<void> {
 
 <template>
   <LFormModal
-    :open="open && !picking"
+    :open="open && !picking && !only"
     :title="target ? t('library.editSeries') : t('library.newSeries')"
     :submit-label="target ? t('common.save') : t('common.add')"
     :submit-icon="target ? 'check' : 'plus'"
@@ -207,13 +238,8 @@ async function remove(): Promise<void> {
     </div>
   </LFormModal>
 
-  <LModal
-    :open="open && picking"
-    :max-width="720"
-    :labelled-by="pickerTitle"
-    @close="picking = false"
-  >
-    <LDialogHead :title-id="pickerTitle" @close="picking = false">
+  <LModal :open="open && picking" :max-width="720" :labelled-by="pickerTitle" @close="closePicker">
+    <LDialogHead :title-id="pickerTitle" @close="closePicker">
       {{ t('library.pickCover') }}
     </LDialogHead>
     <ImagePicker
@@ -224,9 +250,20 @@ async function remove(): Promise<void> {
       :pick-label="t('library.pickCover')"
       :current-id="cover?.imageId ?? null"
       :aspect="16 / 9"
-      @pick="((cover = $event), (picking = false))"
+      @pick="onPick"
     />
   </LModal>
+
+  <LConfirm
+    :open="open && only === 'delete'"
+    :title="t('library.deleteSeries')"
+    :body="error ?? deleteQuestion"
+    :confirm-label="t('common.delete')"
+    danger
+    :loading="deleting"
+    @confirm="remove"
+    @cancel="open = false"
+  />
 </template>
 
 <style scoped>

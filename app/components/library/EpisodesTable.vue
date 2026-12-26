@@ -10,12 +10,18 @@ withDefaults(
 const emit = defineEmits<{
   open: [EpisodeView]
   edit: [EpisodeView]
+  menu: [episode: EpisodeView, position: { x: number; y: number }]
   select: [id: string, modifiers: { shift: boolean; meta: boolean }]
   selectAll: [on: boolean]
 }>()
 
 const { t, locale } = useI18n()
 const { isMobile } = useBreakpoint()
+
+function onContextMenu(episode: EpisodeView, event: MouseEvent): void {
+  event.preventDefault()
+  emit('menu', episode, { x: event.clientX, y: event.clientY })
+}
 
 function details({ number, imagesCount: n }: EpisodeView): string {
   const images = n ? ` · ${t('library.imagesCount', { n }, n).toLowerCase()}` : ''
@@ -47,6 +53,7 @@ const columns = computed(() => [
     :selectable="editable"
     :selected-ids="selectedIds"
     @open="emit('open', $event)"
+    @contextmenu="onContextMenu"
     @select="(id, mods) => emit('select', id, mods)"
     @select-all="emit('selectAll', $event)"
   >

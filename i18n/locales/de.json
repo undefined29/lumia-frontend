@@ -359,7 +359,12 @@
         "label": "Zufällig",
         "again": "Neu mischen"
       }
-    }
+    },
+    "openInTab": "In neuem Tab öffnen",
+    "select": "Auswählen",
+    "deselect": "Auswahl aufheben",
+    "showEpisode": "Alle Bilder dieser Episode",
+    "openAnime": "Anime öffnen"
   },
   "galleryLook": {
     "perRow": "Bilder pro Reihe",

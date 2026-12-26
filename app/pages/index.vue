@@ -248,13 +248,7 @@ function onKeydown(e: KeyboardEvent): void {
     drawerOpen.value = false
     return
   }
-  if (
-    e.key === 'Escape' &&
-    selection.count.value > 0 &&
-    !batchTagsOpen.value &&
-    !retagOpen.value &&
-    !assignEpisodeOpen.value
-  ) {
+  if (e.key === 'Escape' && selection.count.value > 0 && !dialog.value) {
     selection.clear()
   }
 }
@@ -363,41 +357,61 @@ function scrollToTop(): void {
   bodyRef.value?.scrollTo({ top: 0, behavior: reducedMotion.value ? 'auto' : 'smooth' })
 }
 
-// ── Actions for the selected ─────────────────────────────────────────────────
+// ── Actions for images ───────────────────────────────────────────────────────
+// The same for the selected ones, from the bar, and for those that were right-clicked.
 const { canManageAnime, canEditOthersTags, canAssignOthersEpisodes, canDeleteOthersImages } =
   usePermissions()
 const userStore = useUserStore()
 
-const selectedIds = computed(() => [...selection.selected.value])
+/** What can be done with these images, and what is true of them. */
+function describe(subject: ImageView[]) {
+  // As on the page of an image: one's own may always be changed.
+  const own = subject.every((img) => img.authorId === userStore.currentUser?.id)
+  const allFavorite = subject.every((img) => img.favorite)
+  return {
+    images: subject,
+    canTags: own || canEditOthersTags.value,
+    canSource: own || canAssignOthersEpisodes.value,
+    canDelete: own || canDeleteOthersImages.value,
+    canRetag: hasRetag.value && (own || canEditOthersTags.value),
+    allFavorite,
+    favoriteLabel: t(allFavorite ? 'selection.removeFavorite' : 'selection.addFavorite'),
+    linked: subject.filter((img) => img.episodeId).length,
+    hasScreenshots: subject.some((img) => img.sourceType !== 'fanart'),
+    hasFanart: subject.some((img) => img.sourceType !== 'screenshot'),
+  }
+}
+
 const selectedImages = computed<ImageView[]>(() =>
   images.value.filter((img) => selection.selected.value.has(img.id)),
 )
-// As on the page of an image: one's own may always be changed.
-const allOwn = computed(() =>
-  selectedImages.value.every((img) => img.authorId === userStore.currentUser?.id),
-)
-const canTags = computed(() => allOwn.value || canEditOthersTags.value)
-const canSource = computed(() => allOwn.value || canAssignOthersEpisodes.value)
-const canDelete = computed(() => allOwn.value || canDeleteOthersImages.value)
+const picked = computed(() => describe(selectedImages.value))
 
 const { running, run } = useBatch(selection)
+const idsOf = (subject: ImageView[]): string[] => subject.map((img) => img.id)
 
 /** Only for the images that are not that way yet; the others count as done. */
 async function runWhere(
+  subject: ImageView[],
   needed: (image: ImageView) => boolean,
   job: (id: string) => Promise<unknown>,
   message: (n: number) => string,
 ): Promise<string[]> {
-  const todo = selectedImages.value.filter(needed).map((img) => img.id)
-  selection.removeMany(selectedIds.value.filter((id) => !todo.includes(id)))
-  return run(todo, job, message)
+  selection.removeMany(idsOf(subject.filter((img) => !needed(img))))
+  return run(idsOf(subject.filter(needed)), job, message)
 }
 
-const batchTagsOpen = ref(false)
-const assignEpisodeOpen = ref(false)
+/** The images that the open dialog is about. */
+const subject = shallowRef<ImageView[]>([])
+type Dialog = 'tags' | 'episode' | 'retag'
+const dialog = ref<Dialog | null>(null)
+function openFor(next: Dialog, about: ImageView[]): void {
+  subject.value = about
+  dialog.value = next
+}
 
-const commonSelectedTags = computed<TagView[]>(() => {
-  const [first, ...rest] = selectedImages.value
+const commonTags = computed<TagView[]>(() => {
+  const [first, ...rest] = subject.value
   if (!first) return []
   return first.tags.filter((tag) =>
     rest.every((img) => img.tags.some((other) => other.name === tag.name)),
@@ -407,32 +421,29 @@ const commonSelectedTags = computed<TagView[]>(() => {
 async function onBatchTags(payload: { add: PatchTagAdd[]; remove: string[] }): Promise<void> {
   if (payload.add.length || payload.remove.length) {
     await run(
-      selectedIds.value,
+      idsOf(subject.value),
       (id) => api.patchImageTags(id, payload),
       (n) => t('selection.tagsApplied', { n }),
     )
     await refreshList()
   }
-  batchTagsOpen.value = false
+  dialog.value = null
 }
 
 async function onAssignEpisode(payload: { episodeId: string }): Promise<void> {
   await run(
-    selectedIds.value,
+    idsOf(subject.value),
     (id) => api.updateImage(id, { episodeId: payload.episodeId, sourceType: 'screenshot' }),
     (n) => t('selection.markedScreenshot', { n }),
   )
   await refreshList()
-  assignEpisodeOpen.value = false
+  dialog.value = null
 }
 
-const allFavorite = computed(() => selectedImages.value.every((img) => img.favorite))
-const favoriteLabel = computed(() =>
-  t(allFavorite.value ? 'selection.removeFavorite' : 'selection.addFavorite'),
-)
-async function onBatchFavorite(): Promise<void> {
-  const next = !allFavorite.value
+async function toggleFavorites(about: ImageView[]): Promise<void> {
+  const next = !describe(about).allFavorite
   const done = await runWhere(
+    about,
     (img) => img.favorite !== next,
     (id) => api.setFavorite(id, next),
     (n) => t(next ? 'selection.favoriteAdded' : 'selection.favoriteRemoved', { n }),
@@ -442,16 +453,9 @@ async function onBatchFavorite(): Promise<void> {
   )
 }
 
-const linkedCount = computed(() => selectedImages.value.filter((img) => img.episodeId).length)
-const hasScreenshots = computed(() =>
-  selectedImages.value.some((img) => img.sourceType !== 'fanart'),
-)
-const hasFanart = computed(() =>
-  selectedImages.value.some((img) => img.sourceType !== 'screenshot'),
-)
-
-async function unlink(): Promise<void> {
+async function unlink(about: ImageView[]): Promise<void> {
   await runWhere(
+    about,
     (img) => !!img.episodeId,
     (id) => api.updateImage(id, { episodeId: null }),
     (n) => t('selection.unlinked', { n }),
@@ -459,16 +463,18 @@ async function unlink(): Promise<void> {
   await refreshList()
 }
 // Fanart belongs to no episode: the link would stay, invisible.
-async function markFanart(): Promise<void> {
+async function markFanart(about: ImageView[]): Promise<void> {
   await runWhere(
+    about,
     (img) => img.sourceType !== 'fanart' || !!img.episodeId,
     (id) => api.updateImage(id, { sourceType: 'fanart', episodeId: null }),
     (n) => t('selection.markedFanart', { n }),
   )
   await refreshList()
 }
-async function markScreenshot(): Promise<void> {
+async function markScreenshot(about: ImageView[]): Promise<void> {
   await runWhere(
+    about,
     (img) => img.sourceType !== 'screenshot',
     (id) => api.updateImage(id, { sourceType: 'screenshot' }),
     (n) => t('selection.markedScreenshot', { n }),
@@ -479,11 +485,10 @@ async function markScreenshot(): Promise<void> {
 const { downloading, download } = useDownload()
 
 const { starting: retagStarting, start: startRetag, retagged } = useRetag()
-const retagOpen = ref(false)
-const canRetag = computed(() => hasRetag.value && canTags.value)
 async function onRetag(mode: RetagMode): Promise<void> {
-  if (await startRetag(selectedIds.value, mode)) selection.clear()
-  retagOpen.value = false
+  const ids = idsOf(subject.value)
+  if (await startRetag(ids, mode)) selection.removeMany(ids)
+  dialog.value = null
 }
 watch(retagged, () => refreshList())
 // Tags that were detected while an image was open.
@@ -511,17 +516,18 @@ async function onConfirmed(): Promise<void> {
   }
 }
 
-function askUnlink(act: () => Promise<void>): void {
-  const n = linkedCount.value
-  if (!n) return void act()
+function askUnlink(about: ImageView[], act: (about: ImageView[]) => Promise<void>): void {
+  const n = describe(about).linked
+  if (!n) return void act(about)
   ask({
     title: t('selection.unlinkTitle', { n }, n),
     body: t('selection.unlinkBody'),
     label: t('selection.unlink'),
-    act,
+    act: () => act(about),
   })
 }
-function askDelete(ids: string[]): void {
+function askDelete(about: ImageView[]): void {
+  const ids = idsOf(about)
   if (!ids.length) return
   ask({
     title: t('selection.deleteTitle', { n: ids.length }, ids.length),
@@ -567,33 +573,50 @@ const assignModals = ref<{
   openSetAvatar: (image: ImageView) => void
   openSetCover: (image: ImageView) => void
 } | null>(null)
-const ctxMenu = ref<{ open: boolean; x: number; y: number; image: ImageView | null }>({
-  open: false,
-  x: 0,
-  y: 0,
-  image: null,
-})
 
+// ── Right click ──────────────────────────────────────────────────────────────
+const { copyImage } = useCopyImage()
+const { copyLink } = useCopyLink()
+const localePath = useLocalePath()
+
+const ctxMenu = ref({ open: false, x: 0, y: 0 })
+const ctxImages = shallowRef<ImageView[]>([])
+const clicked = computed(() => describe(ctxImages.value))
+/** The image, when it is about one only. */
+const single = computed(() => (ctxImages.value.length === 1 ? ctxImages.value[0]! : null))
+
+// On one of several selected images it is about all of them, as in a file manager.
 function onContextMenu(id: string, pos: { x: number; y: number }): void {
-  const image = images.value.find((img) => img.id === id) ?? null
-  if (!image) return
-  ctxMenu.value = { open: true, x: pos.x, y: pos.y, image }
+  ctxImages.value = selection.selected.value.has(id)
+    ? selectedImages.value
+    : images.value.filter((img) => img.id === id)
+  if (ctxImages.value.length) ctxMenu.value = { open: true, ...pos }
 }
 function closeCtxMenu(): void {
   ctxMenu.value = { ...ctxMenu.value, open: false }
 }
-function ctxSetAvatar(): void {
-  if (ctxMenu.value.image) assignModals.value?.openSetAvatar(ctxMenu.value.image)
+/** Closes the menu and does it with the images it was about. */
+function ctx(action: (about: ImageView[]) => unknown): void {
   closeCtxMenu()
-}
-function ctxSetCover(): void {
-  if (ctxMenu.value.image) assignModals.value?.openSetCover(ctxMenu.value.image)
-  closeCtxMenu()
+  action(ctxImages.value)
 }
 
-function ctxDelete(): void {
-  if (ctxMenu.value.image) askDelete([ctxMenu.value.image.id])
-  closeCtxMenu()
+const hrefOf = (image: ImageView): string => localePath(`/image/${image.id}`)
+function openInNewTab([image]: ImageView[]): void {
+  if (image) window.open(hrefOf(image), '_blank', 'noopener')
+}
+function showEpisode([image]: ImageView[]): void {
+  const dto = list.items.value.find((img) => img.id === image?.id)
+  if (!dto?.series || !dto.season || !dto.episode) return
+  filters.value = {
+    ...emptyFilters(),
+    seriesId: dto.series.id,
+    seriesTitle: image!.seriesTitle,
+    seasonId: dto.season.id,
+    seasonLabel: dto.season.title || t('library.seasonNumbered', { n: dto.season.number }),
+    episodeId: dto.episode.id,
+    episodeLabel: dto.episode.title || t('library.episodeNumbered', { n: dto.episode.number }),
+  }
 }
 </script>
 
@@ -657,7 +680,7 @@ function ctxDelete(): void {
             :sortable="sorts"
             :loading-more="list.loadingMore.value"
             :has-more="list.hasMore.value"
-            :context-enabled="canManageAnime"
+            context-enabled
             @select="onSelect"
             @select-all="onSelectAll"
             @contextmenu="onContextMenu"
@@ -675,7 +698,7 @@ function ctxDelete(): void {
             :scroll-el="bodyRef"
             :loading-more="list.loadingMore.value"
             :has-more="list.hasMore.value"
-            :context-enabled="canManageAnime"
+            context-enabled
             @select="onSelect"
             @contextmenu="onContextMenu"
             @load-more="list.loadMore()"
@@ -711,24 +734,24 @@ function ctxDelete(): void {
         @clear="selection.clear()"
       >
         <LSelectionAction
-          v-if="canTags"
+          v-if="picked.canTags"
           icon="edit"
           :label="t('selection.assignTags')"
-          @click="batchTagsOpen = true"
+          @click="openFor('tags', selectedImages)"
         />
         <template v-if="!isMobile">
           <LSelectionAction
-            v-if="canSource"
+            v-if="picked.canSource"
             icon="film"
             :label="t('selection.assignEpisode')"
-            @click="assignEpisodeOpen = true"
+            @click="openFor('episode', selectedImages)"
           />
           <LSelectionAction
             icon="star"
             secondary
-            :label="favoriteLabel"
+            :label="picked.favoriteLabel"
             :loading="running"
-            @click="onBatchFavorite"
+            @click="toggleFavorites(selectedImages)"
           />
           <LSelectionAction
             icon="download"
@@ -738,7 +761,7 @@ function ctxDelete(): void {
             @click="download(selectedImages)"
           />
         </template>
-        <LDropdown v-if="isMobile || canSource || canRetag" align="right">
+        <LDropdown v-if="isMobile || picked.canSource || picked.canRetag" align="right">
           <template #trigger="{ toggle, open }">
             <LSelectionAction
               icon="more"
@@ -752,14 +775,14 @@ function ctxDelete(): void {
             <!-- What does not fit in the bar on a phone. -->
             <template v-if="isMobile">
               <LMenuItem
-                v-if="canSource"
+                v-if="picked.canSource"
                 icon="film"
-                @select="(close(), (assignEpisodeOpen = true))"
+                @select="(close(), openFor('episode', selectedImages))"
               >
                 {{ t('selection.assignEpisode') }}
               </LMenuItem>
-              <LMenuItem icon="star" @select="(close(), onBatchFavorite())">
-                {{ favoriteLabel }}
+              <LMenuItem icon="star" @select="(close(), toggleFavorites(selectedImages))">
+                {{ picked.favoriteLabel }}
               </LMenuItem>
               <LMenuItem
                 icon="download"
@@ -769,39 +792,133 @@ function ctxDelete(): void {
                 {{ t('selection.download') }}
               </LMenuItem>
             </template>
-            <LMenuItem v-if="canRetag" icon="sparkles" @select="(close(), (retagOpen = true))">
+            <LMenuItem
+              v-if="picked.canRetag"
+              icon="sparkles"
+              @select="(close(), openFor('retag', selectedImages))"
+            >
               {{ t('retag.title') }}
             </LMenuItem>
-            <template v-if="canSource">
-              <LMenuItem v-if="linkedCount" icon="unlink" @select="(close(), askUnlink(unlink))">
+            <template v-if="picked.canSource">
+              <LMenuItem
+                v-if="picked.linked"
+                icon="unlink"
+                @select="(close(), askUnlink(selectedImages, unlink))"
+              >
                 {{ t('selection.unlink') }}
               </LMenuItem>
               <LMenuItem
-                v-if="hasScreenshots"
+                v-if="picked.hasScreenshots"
                 icon="picture"
-                @select="(close(), askUnlink(markFanart))"
+                @select="(close(), askUnlink(selectedImages, markFanart))"
               >
                 {{ t('selection.markFanart') }}
               </LMenuItem>
-              <LMenuItem v-if="hasFanart" icon="film" @select="(close(), markScreenshot())">
+              <LMenuItem
+                v-if="picked.hasFanart"
+                icon="film"
+                @select="(close(), markScreenshot(selectedImages))"
+              >
                 {{ t('selection.markScreenshot') }}
               </LMenuItem>
             </template>
           </template>
         </LDropdown>
         <LSelectionAction
-          v-if="canDelete"
+          v-if="picked.canDelete"
           icon="trash"
           danger
           :label="t('selection.delete')"
-          @click="askDelete(selectedIds)"
+          @click="askDelete(selectedImages)"
         />
       </LSelectionBar>
 
       <LContextMenu :open="ctxMenu.open" :x="ctxMenu.x" :y="ctxMenu.y" @close="closeCtxMenu">
-        <LMenuItem icon="user" @select="ctxSetAvatar">{{ t('selection.setAvatar') }}</LMenuItem>
-        <LMenuItem icon="picture" @select="ctxSetCover">{{ t('selection.setCover') }}</LMenuItem>
-        <LMenuItem icon="trash" @select="ctxDelete">{{ t('selection.delete') }}</LMenuItem>
+        <div v-if="!single" class="gallery__ctx-count mono">
+          {{ t('selection.selected') }}: {{ ctxImages.length }}
+        </div>
+        <template v-if="single">
+          <LMenuItem icon="external" @select="ctx(openInNewTab)">{{
+            t('gallery.openInTab')
+          }}</LMenuItem>
+          <LMenuItem icon="check" @select="ctx(([image]) => selection.toggle(image!.id))">{{
+            t(selection.selected.value.has(single.id) ? 'gallery.deselect' : 'gallery.select')
+          }}</LMenuItem>
+        </template>
+        <LMenuDivider />
+        <LMenuItem icon="star" @select="ctx(toggleFavorites)">{{
+          clicked.favoriteLabel
+        }}</LMenuItem>
+        <LMenuItem icon="download" :disabled="downloading" @select="ctx(download)">{{
+          t('selection.download')
+        }}</LMenuItem>
+        <template v-if="single">
+          <LMenuItem icon="picture" @select="ctx(([image]) => copyImage(image!))">{{
+            t('image.copyImage')
+          }}</LMenuItem>
+          <LMenuItem icon="link" @select="ctx(([image]) => copyLink(hrefOf(image!)))">{{
+            t('image.copyLink')
+          }}</LMenuItem>
+        </template>
+        <template v-if="single?.episodeId">
+          <LMenuDivider />
+          <LMenuItem icon="grid" @select="ctx(showEpisode)">{{
+            t('gallery.showEpisode')
+          }}</LMenuItem>
+          <LMenuItem
+            icon="film"
+            @select="ctx(([image]) => navigateTo(localePath(`/library/${image!.seriesId}`)))"
+            >{{ t('gallery.openAnime') }}</LMenuItem
+          >
+        </template>
+        <LMenuDivider />
+        <LMenuItem
+          v-if="clicked.canTags"
+          icon="edit"
+          @select="ctx((about) => openFor('tags', about))"
+          >{{ t('selection.assignTags') }}</LMenuItem
+        >
+        <LMenuItem
+          v-if="clicked.canRetag"
+          icon="sparkles"
+          @select="ctx((about) => openFor('retag', about))"
+          >{{ t('retag.title') }}</LMenuItem
+        >
+        <template v-if="clicked.canSource">
+          <LMenuItem icon="film" @select="ctx((about) => openFor('episode', about))">{{
+            t('selection.assignEpisode')
+          }}</LMenuItem>
+          <LMenuItem
+            v-if="clicked.linked"
+            icon="unlink"
+            @select="ctx((about) => askUnlink(about, unlink))"
+            >{{ t('selection.unlink') }}</LMenuItem
+          >
+          <LMenuItem
+            v-if="clicked.hasScreenshots"
+            icon="picture"
+            @select="ctx((about) => askUnlink(about, markFanart))"
+            >{{ t('selection.markFanart') }}</LMenuItem
+          >
+          <LMenuItem v-if="clicked.hasFanart" icon="film" @select="ctx(markScreenshot)">{{
+            t(single ? 'image.markScreenshot' : 'selection.markScreenshot')
+          }}</LMenuItem>
+        </template>
+        <template v-if="single && canManageAnime">
+          <LMenuDivider />
+          <LMenuItem icon="user" @select="ctx(([image]) => assignModals?.openSetAvatar(image!))">{{
+            t('selection.setAvatar')
+          }}</LMenuItem>
+          <LMenuItem
+            icon="picture"
+            @select="ctx(([image]) => assignModals?.openSetCover(image!))"
+            >{{ t('selection.setCover') }}</LMenuItem
+          >
+        </template>
+        <LMenuDivider />
+        <LMenuItem v-if="clicked.canDelete" icon="trash" danger @select="ctx(askDelete)">{{
+          t('selection.delete')
+        }}</LMenuItem>
       </LContextMenu>
 
       <Transition name="fade">
@@ -819,26 +936,26 @@ function ctxDelete(): void {
     </div>
 
     <BatchTagsModal
-      :open="batchTagsOpen"
-      :count="selection.count.value"
-      :common-tags="commonSelectedTags"
+      :open="dialog === 'tags'"
+      :count="subject.length"
+      :common-tags="commonTags"
       :saving="running"
       @save="onBatchTags"
-      @close="batchTagsOpen = false"
+      @close="dialog = null"
     />
     <AssignEpisodeModal
-      :open="assignEpisodeOpen"
-      :count="selection.count.value"
+      :open="dialog === 'episode'"
+      :count="subject.length"
       :saving="running"
       @save="onAssignEpisode"
-      @close="assignEpisodeOpen = false"
+      @close="dialog = null"
     />
     <RetagModal
-      :open="retagOpen"
-      :count="selection.count.value"
+      :open="dialog === 'retag'"
+      :count="subject.length"
       :loading="retagStarting"
       @start="onRetag"
-      @close="retagOpen = false"
+      @close="dialog = null"
     />
     <ImageAssignModals ref="assignModals" />
 
@@ -955,5 +1072,10 @@ function ctxDelete(): void {
   font-size: 14px;
   color: var(--color-muted);
   margin: 0;
+}
+.gallery__ctx-count {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  color: var(--color-muted);
 }
 </style>

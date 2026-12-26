@@ -512,14 +512,7 @@ async function update(changes: UpdateImageDto): Promise<void> {
   }
 }
 
-async function copyLink(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(location.origin + localePath(`/image/${id.value}`))
-    toasts.push(t('image.linkCopied'), { tone: 'success' })
-  } catch {
-    toasts.push(t('image.linkNotCopied'), { tone: 'error' })
-  }
-}
+const { copyLink } = useCopyLink()
 
 async function saveTags(payload: { add: PatchTagAdd[]; remove: string[] }): Promise<void> {
   if (!view.value) return
@@ -694,7 +687,7 @@ useSeoMeta({
           <LMenuItem icon="picture" @select="(close(), copyImage(view!))">{{
             t('image.copyImage')
           }}</LMenuItem>
-          <LMenuItem icon="link" @select="(close(), copyLink())">{{
+          <LMenuItem icon="link" @select="(close(), copyLink(localePath(`/image/${id}`)))">{{
             t('image.copyLink')
           }}</LMenuItem>
           <LMenuItem icon="external" @select="(close(), openOriginal())">{{

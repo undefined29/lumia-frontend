@@ -44,8 +44,9 @@ function onDocPointer(e: MouseEvent): void {
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') emit('close')
 }
-function onDismiss(): void {
-  if (props.open) emit('close')
+function onDismiss(e: Event): void {
+  // The menu itself scrolls in a low window.
+  if (props.open && !menu.value?.contains(e.target as Node)) emit('close')
 }
 
 onMounted(() => {
@@ -65,7 +66,7 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <Transition name="fade">
-      <div v-if="open" ref="menu" class="ctxmenu" :style="style" role="menu">
+      <div v-if="open" ref="menu" class="ctxmenu" :style="style" role="menu" @contextmenu.prevent>
         <slot :close="() => emit('close')" />
       </div>
     </Transition>
@@ -78,10 +79,16 @@ onUnmounted(() => {
   z-index: var(--z-popover);
   min-width: 180px;
   max-width: min(280px, calc(100vw - 24px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   background: var(--color-surface);
   border: 1px solid var(--color-border-hi);
   border-radius: var(--radius-m);
   box-shadow: var(--shadow-card);
   padding: 4px;
+}
+/* While it fades out, clicks are for what is under it. */
+.fade-leave-active {
+  pointer-events: none;
 }
 </style>

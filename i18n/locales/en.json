@@ -359,7 +359,12 @@
         "label": "Random",
         "again": "Shuffle again"
       }
-    }
+    },
+    "openInTab": "Open in a new tab",
+    "select": "Select",
+    "deselect": "Deselect",
+    "showEpisode": "All images of this episode",
+    "openAnime": "Open the anime"
   },
   "galleryLook": {
     "perRow": "Images per row",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { TagRow } from '~/types/view'
 import type { TagCategory, TagResponseDto, UpdateTagDto } from '~/types/tag'
 import { TAG_CATEGORIES } from '~/types/tag'
@@ -114,13 +114,20 @@ onUnmounted(() => {
 
 const { running, run } = useBatch(selection)
 const batchOpen = ref(false)
-const selectedCategories = computed(() => [
-  ...new Set(selectedIds.value.flatMap((id) => seen.get(id)?.category ?? [])),
-])
+const selectedTags = computed(() => selectedIds.value.flatMap((id) => seen.get(id) ?? []))
+/** The tags that the open dialog is about. */
+const subject = shallowRef<TagRow[]>([])
+const subjectIds = computed(() => subject.value.map((tag) => String(tag.id)))
+const subjectCategories = computed(() => [...new Set(subject.value.map((tag) => tag.category))])
+function openFor(dialog: 'edit' | 'delete', about: TagRow[]): void {
+  subject.value = about
+  if (dialog === 'edit') batchOpen.value = true
+  else deleteOpen.value = true
+}
 
 async function onBatchEdit(patch: UpdateTagDto): Promise<void> {
   const done = await run(
-    selectedIds.value,
+    subjectIds.value,
     (id) => api.updateTag(id, patch),
     (n) => t('selection.tagsChanged', { n }),
   )
@@ -197,8 +204,27 @@ async function onDelete(): Promise<void> {
   await deleteTags([String(target.id)])
 }
 async function onBatchDelete(): Promise<void> {
-  await deleteTags(selectedIds.value)
+  await deleteTags(subjectIds.value)
   deleteOpen.value = false
+}
+
+// ── Right click ──────────────────────────────────────────────────────────────
+const { toTag, toTags } = useGalleryLink()
+const { copyText } = useCopyLink()
+const router = useRouter()
+const {
+  place: menu,
+  items: menuItems,
+  single,
+  open: openMenu,
+  close: closeMenu,
+  run: ctx,
+  runOne: ctxOne,
+} = useItemMenu<TagRow>((tag) =>
+  selection.selected.value.has(String(tag.id)) ? selectedTags.value : null,
+)
+function openImagesTab(tag: TagRow): void {
+  window.open(router.resolve(toTag(tag.name)).href, '_blank', 'noopener')
 }
 </script>
 
@@ -254,6 +280,7 @@ async function onBatchDelete(): Promise<void> {
           :has-more="list.hasMore.value"
           :loading-more="list.loadingMore.value"
           @open="onEdit"
+          @menu="openMenu"
           @select="onSelect"
           @select-all="onSelectAll"
           @load-more="list.loadMore()"
@@ -269,20 +296,24 @@ async function onBatchDelete(): Promise<void> {
       @select-all="onSelectAll()"
       @clear="selection.clear()"
     >
-      <LSelectionAction icon="edit" :label="t('selection.editTags')" @click="batchOpen = true" />
+      <LSelectionAction
+        icon="edit"
+        :label="t('selection.editTags')"
+        @click="openFor('edit', selectedTags)"
+      />
       <LSelectionAction
         v-if="canDelete"
         icon="trash"
         danger
         :label="t('selection.delete')"
-        @click="deleteOpen = true"
+        @click="openFor('delete', selectedTags)"
       />
     </LSelectionBar>
 
     <LConfirm
       :open="deleteOpen"
-      :title="t('selection.deleteTagsTitle', { n: selectedIds.length }, selectedIds.length)"
-      :body="`${selectedCategories.includes('character') ? t('tagEdit.deleteCharacter') + ' ' : ''}${t('tagEdit.deleteNote')}`"
+      :title="t('selection.deleteTagsTitle', { n: subject.length }, subject.length)"
+      :body="`${subjectCategories.includes('character') ? t('tagEdit.deleteCharacter') + ' ' : ''}${t('tagEdit.deleteNote')}`"
       :confirm-label="t('common.delete')"
       danger
       :loading="running"
@@ -293,8 +324,8 @@ async function onBatchDelete(): Promise<void> {
     <BatchTagModal
       :open="batchOpen"
       :title="t('selection.editTagsTitle')"
-      :subtitle="t('selection.appliesToTags', { n: selectedIds.length }, selectedIds.length)"
-      :categories="selectedCategories"
+      :subtitle="t('selection.appliesToTags', { n: subject.length }, subject.length)"
+      :categories="subjectCategories"
       with-category
       :saving="running"
       @save="onBatchEdit"
@@ -309,6 +340,60 @@ async function onBatchDelete(): Promise<void> {
       @remove="onDelete"
       @close="onClose"
     />
+
+    <LContextMenu :open="menu.open" :x="menu.x" :y="menu.y" @close="closeMenu">
+      <div v-if="!single" class="lmenu-count mono">
+        {{ t('selection.selected') }}: {{ menuItems.length }}
+      </div>
+      <template v-if="single">
+        <LMenuItem
+          icon="grid"
+          :disabled="!single.count"
+          @select="ctxOne((tag) => navigateTo(toTag(tag.name)))"
+          >{{ t('tagEdit.toImages') }}</LMenuItem
+        >
+        <LMenuItem icon="external" :disabled="!single.count" @select="ctxOne(openImagesTab)">{{
+          t('gallery.openInTab')
+        }}</LMenuItem>
+        <LMenuItem
+          v-if="canManageAnime"
+          icon="check"
+          @select="ctxOne((tag) => selection.toggle(String(tag.id)))"
+          >{{
+            t(
+              selection.selected.value.has(String(single.id))
+                ? 'gallery.deselect'
+                : 'gallery.select',
+            )
+          }}</LMenuItem
+        >
+        <LMenuDivider />
+        <LMenuItem icon="copy" @select="ctxOne((tag) => copyText(tag.name))">{{
+          t('settings.copyTag')
+        }}</LMenuItem>
+      </template>
+      <LMenuItem
+        v-else
+        icon="grid"
+        @select="ctx((tags) => navigateTo(toTags(tags.map((tag) => tag.name))))"
+        >{{ t('gallery.showTogether') }}</LMenuItem
+      >
+      <template v-if="canManageAnime">
+        <LMenuDivider />
+        <LMenuItem v-if="single" icon="edit" @select="ctxOne(onEdit)">{{
+          t('tagEdit.title')
+        }}</LMenuItem>
+        <LMenuItem icon="droplet" @select="ctx((tags) => openFor('edit', tags))">{{
+          t('selection.editTags')
+        }}</LMenuItem>
+        <template v-if="canDelete">
+          <LMenuDivider />
+          <LMenuItem icon="trash" danger @select="ctx((tags) => openFor('delete', tags))">{{
+            t('common.delete')
+          }}</LMenuItem>
+        </template>
+      </template>
+    </LContextMenu>
   </SettingsShell>
 </template>
 

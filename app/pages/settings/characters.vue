@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import type { CharacterEdit, CharacterView } from '~/types/view'
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue'
+import type { AvatarChoice, CharacterEdit, CharacterView } from '~/types/view'
 import type { CharacterResponseDto } from '~/types/character'
 import type { UpdateTagDto } from '~/types/tag'
 import { useInfiniteList } from '~/composables/useInfiniteList'
@@ -194,15 +194,22 @@ const joinNames = useNameList()
 const colorOpen = ref(false)
 const confirmOpen = ref(false)
 
-const selectedNames = computed(() =>
-  joinNames(selectedIds.value.map((id) => seen.get(id)?.displayName ?? '')),
-)
+const selectedCharacters = computed(() => selectedIds.value.flatMap((id) => seen.get(id) ?? []))
+/** The characters that the open dialog is about. */
+const subject = shallowRef<CharacterView[]>([])
+function openFor(dialog: 'color' | 'delete', about: CharacterView[]): void {
+  subject.value = about
+  if (dialog === 'color') colorOpen.value = true
+  else confirmOpen.value = true
+}
+const subjectNames = computed(() => joinNames(subject.value.map((char) => char.displayName)))
 
 async function onBatchColor(patch: UpdateTagDto): Promise<void> {
+  const tagIds = new Map(subject.value.map((char) => [char.id, char.tagId]))
   const done = await run(
-    selectedIds.value,
+    [...tagIds.keys()],
     async (id) => {
-      const tagId = seen.get(id)?.tagId
+      const tagId = tagIds.get(id)
       if (!tagId) throw new Error('The character has no tag')
       await api.updateTag(tagId, patch)
     },
@@ -217,13 +224,48 @@ async function onBatchColor(patch: UpdateTagDto): Promise<void> {
 
 async function onConfirmDelete(): Promise<void> {
   const done = await run(
-    selectedIds.value,
+    subject.value.map((char) => char.id),
     (id) => api.deleteCharacter(id),
     (n) => t('selection.charactersDeleted', { n }),
   )
   forget()
   confirmOpen.value = false
   list.items.value = list.items.value.filter((char) => !done.includes(char.id))
+}
+
+// ── Right click ──────────────────────────────────────────────────────────────
+const { toCharacter, toTags } = useGalleryLink()
+const { copyText } = useCopyLink()
+const router = useRouter()
+const {
+  place: menu,
+  items: menuItems,
+  single,
+  open: openMenu,
+  close: closeMenu,
+  run: ctx,
+  runOne: ctxOne,
+} = useItemMenu<CharacterView>((char) =>
+  selection.selected.value.has(char.id) ? selectedCharacters.value : null,
+)
+function openImagesTab(char: CharacterView): void {
+  window.open(router.resolve(toCharacter(char)).href, '_blank', 'noopener')
+}
+
+const avatarFor = ref<CharacterView | null>(null)
+const avatarOpen = ref(false)
+const avatarTitle = useId()
+function openAvatar(char: CharacterView): void {
+  avatarFor.value = char
+  avatarOpen.value = true
+}
+async function onPickAvatar(avatar: AvatarChoice): Promise<void> {
+  const char = avatarFor.value
+  avatarOpen.value = false
+  if (!char || avatar.imageId === char.coverImageId) return
+  editing.value = char
+  const { displayName, tagName, color } = char
+  await onSave({ displayName, tagName, color, avatar })
 }
 </script>
 
@@ -274,6 +316,7 @@ async function onConfirmDelete(): Promise<void> {
           :has-more="list.hasMore.value"
           :loading-more="list.loadingMore.value"
           @open="onOpen"
+          @menu="openMenu"
           @select="onSelect"
           @select-all="onSelectAll"
           @load-more="list.loadMore()"
@@ -287,6 +330,7 @@ async function onConfirmDelete(): Promise<void> {
           :selectable="canManageAnime && selection.active.value"
           :selected-ids="selection.selected.value"
           @open="onOpen"
+          @menu="openMenu"
           @select="onSelect"
           @load-more="list.loadMore()"
         />
@@ -315,19 +359,23 @@ async function onConfirmDelete(): Promise<void> {
       @select-all="onSelectAll()"
       @clear="selection.clear()"
     >
-      <LSelectionAction icon="droplet" :label="t('selection.color')" @click="colorOpen = true" />
+      <LSelectionAction
+        icon="droplet"
+        :label="t('selection.color')"
+        @click="openFor('color', selectedCharacters)"
+      />
       <LSelectionAction
         icon="trash"
         danger
         :label="t('common.delete')"
-        @click="confirmOpen = true"
+        @click="openFor('delete', selectedCharacters)"
       />
     </LSelectionBar>
 
     <BatchTagModal
       :open="colorOpen"
       :title="t('selection.colorTitle')"
-      :subtitle="t('selection.appliesToCharacters', { n: selectedIds.length }, selectedIds.length)"
+      :subtitle="t('selection.appliesToCharacters', { n: subject.length }, subject.length)"
       :categories="['character']"
       :saving="running"
       @save="onBatchColor"
@@ -345,14 +393,94 @@ async function onConfirmDelete(): Promise<void> {
 
     <LConfirm
       :open="confirmOpen"
-      :title="t('settings.deleteSelectedTitle', { n: selectedIds.length }, selectedIds.length)"
-      :body="t('settings.deleteSelectedBody', { names: selectedNames })"
+      :title="t('settings.deleteSelectedTitle', { n: subject.length }, subject.length)"
+      :body="t('settings.deleteSelectedBody', { names: subjectNames })"
       :confirm-label="t('common.delete')"
       danger
       :loading="running"
       @confirm="onConfirmDelete"
       @cancel="confirmOpen = false"
     />
+
+    <LModal
+      :open="avatarOpen"
+      :max-width="520"
+      :labelled-by="avatarTitle"
+      @close="avatarOpen = false"
+    >
+      <LDialogHead :title-id="avatarTitle" @close="avatarOpen = false">
+        {{ t('settings.pickAvatar') }}
+      </LDialogHead>
+      <ImagePicker
+        v-if="avatarFor"
+        :key="avatarFor.id"
+        :query="{ tags: [avatarFor.tagName] }"
+        :narrowed="{ tags: [avatarFor.tagName, 'solo'] }"
+        :narrow-label="t('charEdit.soloOnly')"
+        :pick-label="t('charEdit.pickAvatar')"
+        :current-id="avatarFor.coverImageId"
+        @pick="onPickAvatar"
+      />
+    </LModal>
+
+    <LContextMenu :open="menu.open" :x="menu.x" :y="menu.y" @close="closeMenu">
+      <div v-if="!single" class="lmenu-count mono">
+        {{ t('selection.selected') }}: {{ menuItems.length }}
+      </div>
+      <template v-if="single">
+        <LMenuItem
+          icon="grid"
+          :disabled="!single.usedInCount"
+          @select="ctxOne((char) => navigateTo(toCharacter(char)))"
+          >{{ t('tagEdit.toImages') }}</LMenuItem
+        >
+        <LMenuItem
+          icon="external"
+          :disabled="!single.usedInCount"
+          @select="ctxOne(openImagesTab)"
+          >{{ t('gallery.openInTab') }}</LMenuItem
+        >
+        <LMenuItem
+          v-if="canManageAnime"
+          icon="check"
+          @select="ctxOne((char) => selection.toggle(char.id))"
+          >{{
+            t(selection.selected.value.has(single.id) ? 'gallery.deselect' : 'gallery.select')
+          }}</LMenuItem
+        >
+        <LMenuDivider />
+        <LMenuItem icon="copy" @select="ctxOne((char) => copyText(char.displayName))">{{
+          t('settings.copyName')
+        }}</LMenuItem>
+        <LMenuItem icon="copy" @select="ctxOne((char) => copyText(char.tagName))">{{
+          t('settings.copyTag')
+        }}</LMenuItem>
+      </template>
+      <LMenuItem
+        v-else
+        icon="grid"
+        @select="ctx((chars) => navigateTo(toTags(chars.map((char) => char.tagName))))"
+        >{{ t('gallery.showTogether') }}</LMenuItem
+      >
+      <template v-if="canManageAnime">
+        <LMenuDivider />
+        <template v-if="single">
+          <LMenuItem icon="edit" @select="ctxOne(onOpen)">{{
+            t('settings.editCharacter')
+          }}</LMenuItem>
+          <LMenuItem icon="picture" @select="ctxOne(openAvatar)">{{
+            t('settings.pickAvatar')
+          }}</LMenuItem>
+        </template>
+        <LMenuItem icon="droplet" @select="ctx((chars) => openFor('color', chars))">{{
+          t('selection.color')
+        }}</LMenuItem>
+        <LMenuDivider />
+        <LMenuItem icon="trash" danger @select="ctx((chars) => openFor('delete', chars))">{{
+          t('common.delete')
+        }}</LMenuItem>
+      </template>
+    </LContextMenu>
   </SettingsShell>
 </template>
 

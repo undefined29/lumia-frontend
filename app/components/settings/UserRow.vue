@@ -121,7 +121,7 @@ function onToggleAdmin(): void {
           <LIcon name="picture" :size="13" />
           {{ t('settings.viewUploads') }}
         </button>
-        <div class="user-row__mask mono">{{ t('settings.mask') }} · {{ maskBits }}</div>
+        <div class="user-row__mask mono">{{ t('settings.mask') }}: {{ maskBits }}</div>
       </div>
     </div>
   </div>

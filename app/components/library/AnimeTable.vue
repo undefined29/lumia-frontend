@@ -71,9 +71,9 @@ function onContextMenu(item: LibraryItem, event: MouseEvent): void {
         <span class="atable__text">
           <span class="atable__title">{{ item.title }}</span>
           <span class="atable__sub">
-            <span v-if="item.isOngoing" class="atable__ongoing">{{ t('library.ongoing') }} · </span>
+            <span v-if="item.isOngoing" class="atable__ongoing">{{ t('library.ongoing') }} / </span>
             <span v-if="isMobile && item.rating != null" class="atable__rating">
-              ★ {{ item.rating.toFixed(1) }} ·
+              ★ {{ item.rating.toFixed(1) }} /
             </span>
             {{ item.titleSecondary }}
           </span>

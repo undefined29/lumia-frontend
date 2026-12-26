@@ -7,6 +7,10 @@ export function useGalleryLink() {
   function toTag(name: string): RouteLocationRaw {
     return { path: localePath('/'), query: { tags: name } }
   }
+  /** Images that have all of the tags. */
+  function toTags(names: string[]): RouteLocationRaw {
+    return { path: localePath('/'), query: { tags: names } }
+  }
   function toCharacter(character: { tagName: string; displayName: string }): RouteLocationRaw {
     return {
       path: localePath('/'),
@@ -17,5 +21,5 @@ export function useGalleryLink() {
     return { path: localePath('/'), query: { seriesId: series.id, seriesTitle: series.title } }
   }
 
-  return { toTag, toCharacter, toSeries }
+  return { toTag, toTags, toCharacter, toSeries }
 }

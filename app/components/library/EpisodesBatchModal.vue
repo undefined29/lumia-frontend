@@ -112,7 +112,7 @@ function submit(): void {
           :aria-label="t('library.season')"
         >
           <option v-for="season in choices" :key="season.id" :value="season.id">
-            {{ season.number }} · {{ toSeasonView(season).title }}
+            {{ season.number }} – {{ toSeasonView(season).title }}
           </option>
         </select>
       </LField>

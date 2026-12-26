@@ -65,7 +65,7 @@ function onMenuButton(event: MouseEvent): void {
           <div class="poster__title">{{ anime.title }}</div>
           <div class="poster__meta mono">
             <template v-for="(part, i) in metaParts" :key="i">
-              <span v-if="i > 0" class="poster__sep">·</span>
+              <span v-if="i > 0" class="poster__sep" />
               <span>{{ part }}</span>
             </template>
             <span class="poster__spacer" />
@@ -166,7 +166,9 @@ function onMenuButton(event: MouseEvent): void {
   color: rgba(255, 255, 255, 0.72);
 }
 .poster__sep {
-  color: rgba(255, 255, 255, 0.4);
+  width: 1px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.35);
 }
 .poster__spacer {
   flex: 1;

@@ -394,7 +394,7 @@ async function onMove(seasonId: string): Promise<void> {
   await episodesResource.refresh()
 }
 function episodeQueryLabel(episode: EpisodeView): string {
-  return `E${String(episode.number).padStart(2, '0')} · ${episode.title}`
+  return `E${String(episode.number).padStart(2, '0')} – ${episode.title}`
 }
 
 function episodeImages(episode: EpisodeView) {
@@ -756,7 +756,7 @@ useSeoMeta({
     />
     <LContextMenu :open="menu.open" :x="menu.x" :y="menu.y" @close="closeMenu">
       <template v-if="menuEpisodes.length">
-        <div v-if="!single" class="ctx-count mono">
+        <div v-if="!single" class="lmenu-count mono">
           {{ t('selection.selected') }}: {{ menuEpisodes.length }}
         </div>
         <template v-if="single">
@@ -977,11 +977,6 @@ useSeoMeta({
   display: flex;
   align-items: center;
   margin-bottom: var(--space-4);
-}
-.ctx-count {
-  padding: 6px 10px 4px;
-  font-size: 11px;
-  color: var(--color-muted);
 }
 .none {
   padding: 40px 0;

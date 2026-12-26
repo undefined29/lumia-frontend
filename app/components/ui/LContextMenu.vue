@@ -44,7 +44,10 @@ function onDocPointer(e: MouseEvent): void {
   emit('close')
 }
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape') emit('close')
+  if (e.key !== 'Escape' || !props.open) return
+  // Only the menu: on the window Esc also clears selections.
+  e.stopPropagation()
+  emit('close')
 }
 // Scrolling that was going on when the menu opened runs on for a moment.
 const SETTLE_MS = 200
@@ -96,5 +99,15 @@ onUnmounted(() => {
 /* While it fades out, clicks are for what is under it. */
 .fade-leave-active {
   pointer-events: none;
+}
+</style>
+
+<!-- Not scoped: written in the menus. -->
+<style>
+/* How many items a menu is about. */
+.lmenu-count {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  color: var(--color-muted);
 }
 </style>

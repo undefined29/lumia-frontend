@@ -17,6 +17,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   open: [character: CharacterView]
+  menu: [character: CharacterView, position: { x: number; y: number }]
   select: [id: string, modifiers: { shift: boolean; meta: boolean }]
   loadMore: []
 }>()
@@ -144,6 +145,7 @@ onUnmounted(() => {
         :selectable="selectable"
         :selected="selectedIds.has(cell.character.id)"
         @open="emit('open', cell.character)"
+        @menu="emit('menu', cell.character, $event)"
         @select="(id, mods) => emit('select', id, mods)"
       />
     </div>

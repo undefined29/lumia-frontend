@@ -16,12 +16,18 @@ withDefaults(
 )
 const emit = defineEmits<{
   open: [tag: TagRow]
+  menu: [tag: TagRow, position: { x: number; y: number }]
   select: [id: string, modifiers: { shift: boolean; meta: boolean }]
   selectAll: [on: boolean]
   loadMore: []
 }>()
 
 const { t, locale } = useI18n()
+
+function onContextMenu(tag: TagRow, event: MouseEvent): void {
+  event.preventDefault()
+  emit('menu', tag, { x: event.clientX, y: event.clientY })
+}
 
 const columns = computed(() => [
   {
@@ -49,6 +55,7 @@ const columns = computed(() => [
     :has-more="hasMore"
     :loading-more="loadingMore"
     @open="emit('open', $event)"
+    @contextmenu="onContextMenu"
     @select="(id, mods) => emit('select', id, mods)"
     @select-all="emit('selectAll', $event)"
     @load-more="emit('loadMore')"

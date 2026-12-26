@@ -80,7 +80,7 @@ function buildPreview(meta, cdnBase, pageUrl) {
   if (meta.episode && meta.episode.number) {
     parts.push(`E${String(meta.episode.number).padStart(2, '0')}`)
   }
-  const title = parts.length ? parts.join(' · ') : 'Lumia'
+  const title = parts.length ? parts.join(' / ') : 'Lumia'
   const description = (meta.episode && meta.episode.title) || 'View on Lumia'
 
   return {

@@ -474,7 +474,7 @@ function pickEpisode(e: EpisodeView | null): void {
 }
 
 function episodeOptionLabel(e: EpisodeView): string {
-  return `E${String(e.number).padStart(2, '0')} · ${e.title}`
+  return `E${String(e.number).padStart(2, '0')} – ${e.title}`
 }
 
 function avatarGradient(hue: number): string {
@@ -737,7 +737,7 @@ function animeGradient(hue: number): string {
                       a.episodesCount ? `${a.episodesCount} EP` : null,
                     ]
                       .filter(Boolean)
-                      .join(' · ')
+                      .join(' / ')
                   }}
                 </span>
               </span>

@@ -834,7 +834,7 @@ function showEpisode([image]: ImageView[]): void {
       </LSelectionBar>
 
       <LContextMenu :open="ctxMenu.open" :x="ctxMenu.x" :y="ctxMenu.y" @close="closeCtxMenu">
-        <div v-if="!single" class="gallery__ctx-count mono">
+        <div v-if="!single" class="lmenu-count mono">
           {{ t('selection.selected') }}: {{ ctxImages.length }}
         </div>
         <template v-if="single">
@@ -1072,10 +1072,5 @@ function showEpisode([image]: ImageView[]): void {
   font-size: 14px;
   color: var(--color-muted);
   margin: 0;
-}
-.gallery__ctx-count {
-  padding: 6px 10px 4px;
-  font-size: 11px;
-  color: var(--color-muted);
 }
 </style>

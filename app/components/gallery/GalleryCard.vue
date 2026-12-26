@@ -67,7 +67,7 @@ const metaLabel = computed(() => {
   if (img.seasonNumber != null && img.episodeNumber != null) {
     parts.push(`S${img.seasonNumber} ${episodeLabel(img.episodeNumber)}`)
   }
-  return parts.join(' · ')
+  return parts.join(' / ')
 })
 
 const to = computed(() => localePath(`/image/${props.image.id}`))

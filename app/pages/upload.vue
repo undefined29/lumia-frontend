@@ -95,7 +95,7 @@ const episodeLabel = computed(() => {
 })
 
 function episodeOptionLabel(e: EpisodeView): string {
-  return `E${String(e.number).padStart(2, '0')} · ${e.title}`
+  return `E${String(e.number).padStart(2, '0')} – ${e.title}`
 }
 
 onMounted(() => void loadSeriesList())

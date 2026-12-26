@@ -834,9 +834,9 @@ useSeoMeta({
 
           <div class="ip__pill mono">
             <span>{{ padId(view.id) }}</span>
-            <span class="ip__pill-sep">·</span>
+            <span class="ip__pill-sep" />
             <span>{{ dimensionsLabel }}</span>
-            <span class="ip__pill-sep">·</span>
+            <span class="ip__pill-sep" />
             <span>{{ view.format.toUpperCase() }}</span>
           </div>
         </section>
@@ -1260,7 +1260,9 @@ useSeoMeta({
   letter-spacing: 0.6px;
 }
 .ip__pill-sep {
-  color: var(--color-mute2);
+  width: 1px;
+  height: 11px;
+  background: var(--color-mute2);
 }
 
 .ip__rail {

@@ -24,7 +24,7 @@ function onContextMenu(episode: EpisodeView, event: MouseEvent): void {
 }
 
 function details({ number, imagesCount: n }: EpisodeView): string {
-  const images = n ? ` · ${t('library.imagesCount', { n }, n).toLowerCase()}` : ''
+  const images = n ? ` / ${t('library.imagesCount', { n }, n).toLowerCase()}` : ''
   return episodeLabel(number) + images
 }
 

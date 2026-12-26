@@ -41,7 +41,7 @@ const seasonLabel = computed(
 )
 const episodeLabel = computed(() => {
   const ep = episodes.value.find((e) => e.id === episodeId.value)
-  return ep ? `E${String(ep.number).padStart(2, '0')} · ${ep.title}` : null
+  return ep ? `E${String(ep.number).padStart(2, '0')} – ${ep.title}` : null
 })
 
 const canSave = computed(() => !props.saving && !!episodeId.value)
@@ -224,7 +224,7 @@ function onSave(): void {
               @click="(pickEpisode(e.id), close())"
             >
               <span class="ae__opt-label"
-                >E{{ String(e.number).padStart(2, '0') }} · {{ e.title }}</span
+                >E{{ String(e.number).padStart(2, '0') }} – {{ e.title }}</span
               >
             </button>
           </template>

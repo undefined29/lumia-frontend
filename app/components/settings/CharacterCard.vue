@@ -13,6 +13,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   open: []
+  menu: [position: { x: number; y: number }]
   select: [id: string, modifiers: { shift: boolean; meta: boolean }]
 }>()
 
@@ -45,6 +46,7 @@ function onCheckbox(event: MouseEvent): void {
     :class="{ 'char-card--selectable': selectable, 'char-card--selected': selected }"
     :data-character-id="character.id"
     @click="onClick"
+    @contextmenu.prevent="emit('menu', { x: $event.clientX, y: $event.clientY })"
   >
     <span
       class="char-card__check"

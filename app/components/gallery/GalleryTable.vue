@@ -64,11 +64,11 @@ function characters(image: ImageView) {
 }
 function seasonLabel(image: ImageView): string {
   if (image.seasonNumber === null || image.episodeNumber === null) return ''
-  return `S${image.seasonNumber} · ${episodeLabel(image.episodeNumber)}`
+  return `S${image.seasonNumber} ${episodeLabel(image.episodeNumber)}`
 }
 function details(image: ImageView): string {
   if (!isMobile.value) return padId(image.id)
-  return [image.seriesTitle, formatDate(image.createdAt, locale.value)].filter(Boolean).join(' · ')
+  return [image.seriesTitle, formatDate(image.createdAt, locale.value)].filter(Boolean).join(' / ')
 }
 function cell(column: TableColumn, image: ImageView): string {
   switch (column) {

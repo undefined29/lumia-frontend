@@ -134,18 +134,20 @@ function onSave(): void {
           :aria-label="t('charEdit.pickAvatar')"
           @click="picking = true"
         >
-          <LSkeleton v-if="loading" height="100%" radius="0" />
-          <LImage
-            v-else
-            :src="avatar?.url ?? character?.avatarUrl"
-            :hue="character?.hue ?? 200"
-            :alt="character?.displayName ?? ''"
-            variant="avatar"
-            :aspect-ratio="1"
-          />
-          <span v-if="canPick" class="ce__avatar-change">
-            <LIcon name="picture" :size="13" />
-            {{ t('charEdit.changeAvatar') }}
+          <span class="ce__picture one-layer">
+            <LSkeleton v-if="loading" height="100%" radius="0" />
+            <LImage
+              v-else
+              :src="avatar?.url ?? character?.avatarUrl"
+              :hue="character?.hue ?? 200"
+              :alt="character?.displayName ?? ''"
+              variant="avatar"
+              :aspect-ratio="1"
+            />
+            <span v-if="canPick" class="ce__avatar-change">
+              <LIcon name="picture" :size="13" />
+              {{ t('charEdit.changeAvatar') }}
+            </span>
           </span>
         </button>
       </div>
@@ -265,6 +267,11 @@ function onSave(): void {
 }
 .ce__avatar:hover:not(:disabled) {
   border-color: var(--color-muted);
+}
+.ce__picture {
+  display: block;
+  position: relative;
+  height: 100%;
 }
 /* Always there and not only under the mouse: phones have no hover. */
 .ce__avatar-change {

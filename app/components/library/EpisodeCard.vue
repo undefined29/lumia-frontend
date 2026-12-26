@@ -57,19 +57,16 @@ function onEdit(): void {
       :disabled="episode.isEmpty"
       @click="onClick"
     >
-      <span
-        class="ep__num mono"
-        :class="{ 'ep__num--image': showThumb }"
-        :style="showThumb ? undefined : { background: numberBackground }"
-      >
-        <img
-          v-if="showThumb"
-          :src="episode.thumbUrl!"
-          alt=""
-          class="ep__thumb"
-          loading="lazy"
-          @error="thumbFailed = true"
-        />
+      <span class="ep__num mono" :style="showThumb ? undefined : { background: numberBackground }">
+        <span v-if="showThumb" class="ep__picture one-layer">
+          <img
+            :src="episode.thumbUrl!"
+            alt=""
+            class="ep__thumb"
+            loading="lazy"
+            @error="thumbFailed = true"
+          />
+        </span>
         <span class="ep__num-text">{{ numberLabel }}</span>
       </span>
       <span class="ep__body">
@@ -143,7 +140,11 @@ function onEdit(): void {
   height: 100%;
   object-fit: cover;
 }
-.ep__num--image::after {
+.ep__picture {
+  position: absolute;
+  inset: 0;
+}
+.ep__picture::after {
   content: '';
   position: absolute;
   inset: 0;

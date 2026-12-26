@@ -121,6 +121,13 @@ ol {
   }
 }
 
+/* For a picture with something over it, inside rounded corners: put it between the two. The
+   browser cuts the corners of every layer on its own, so at the edge the picture shines through
+   what covers it. This makes one layer of them first, which is then cut once. */
+.one-layer {
+  opacity: 0.999;
+}
+
 .glow {
   box-shadow:
     0 0 0 1px var(--color-accent),

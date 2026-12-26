@@ -46,7 +46,7 @@ function onMenuButton(event: MouseEvent): void {
 <template>
   <div class="poster" @contextmenu.prevent="emit('menu', { x: $event.clientX, y: $event.clientY })">
     <NuxtLink :to="localePath(`/library/${anime.id}`)" class="poster__link">
-      <div class="poster__media" :style="{ aspectRatio: String(aspect) }">
+      <div class="poster__media one-layer" :style="{ aspectRatio: String(aspect) }">
         <LImage
           variant="poster"
           :src="src"
@@ -102,8 +102,6 @@ function onMenuButton(event: MouseEvent): void {
 .poster__media {
   position: relative;
   width: 100%;
-  overflow: hidden;
-  border-radius: inherit;
 }
 .poster__overlay {
   position: absolute;

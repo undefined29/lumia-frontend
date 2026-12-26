@@ -437,27 +437,31 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onWindowScroll))
             <div
               class="row__thumb"
               :style="{
-                background: `linear-gradient(135deg, oklch(0.55 0.2 ${item.hue}), oklch(0.2 0.1 ${item.hue + 40}))`,
+                background: item.previewUrl
+                  ? undefined
+                  : `linear-gradient(135deg, oklch(0.55 0.2 ${item.hue}), oklch(0.2 0.1 ${item.hue + 40}))`,
               }"
             >
-              <img v-if="item.previewUrl" :src="item.previewUrl" alt="" class="row__thumb-img" />
-              <div v-if="item.phase === 'analyzing'" class="row__overlay">
-                <LSpinner :size="20" color="var(--cat-character)" />
-              </div>
-              <div v-else-if="item.phase === 'error'" class="row__overlay row__overlay--error">
-                <LIcon name="x" :size="18" :stroke="2" />
-              </div>
-              <div
-                v-else-if="item.phase === 'duplicate'"
-                class="row__overlay row__overlay--duplicate"
-              >
-                <LIcon name="picture" :size="16" :stroke="2" />
-              </div>
-              <div
-                v-else-if="item.phase === 'missing'"
-                class="row__overlay row__overlay--duplicate"
-              >
-                <LIcon name="search" :size="16" :stroke="2" />
+              <div class="row__picture one-layer">
+                <img v-if="item.previewUrl" :src="item.previewUrl" alt="" class="row__thumb-img" />
+                <div v-if="item.phase === 'analyzing'" class="row__overlay">
+                  <LSpinner :size="20" color="var(--cat-character)" />
+                </div>
+                <div v-else-if="item.phase === 'error'" class="row__overlay row__overlay--error">
+                  <LIcon name="x" :size="18" :stroke="2" />
+                </div>
+                <div
+                  v-else-if="item.phase === 'duplicate'"
+                  class="row__overlay row__overlay--duplicate"
+                >
+                  <LIcon name="picture" :size="16" :stroke="2" />
+                </div>
+                <div
+                  v-else-if="item.phase === 'missing'"
+                  class="row__overlay row__overlay--duplicate"
+                >
+                  <LIcon name="search" :size="16" :stroke="2" />
+                </div>
               </div>
             </div>
             <div class="row__body">
@@ -786,6 +790,10 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onWindowScroll))
   height: 64px;
   border-radius: var(--radius-s);
   overflow: hidden;
+}
+.row__picture {
+  position: absolute;
+  inset: 0;
 }
 .row__thumb-img {
   position: absolute;

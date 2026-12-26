@@ -159,46 +159,50 @@ async function confirmDelete(): Promise<void> {
         <div
           class="um__thumb"
           :style="{
-            background: `linear-gradient(135deg, oklch(0.55 0.2 ${item.hue}), oklch(0.2 0.1 ${item.hue + 40}))`,
+            background: item.previewUrl
+              ? undefined
+              : `linear-gradient(135deg, oklch(0.55 0.2 ${item.hue}), oklch(0.2 0.1 ${item.hue + 40}))`,
           }"
         >
-          <img v-if="item.previewUrl" :src="item.previewUrl" alt="" class="um__thumb-img" />
-          <div v-if="item.phase === 'uploading'" class="um__overlay um__overlay--upload">
-            <svg width="28" height="28" viewBox="0 0 28 28" class="um__ring">
-              <circle
-                cx="14"
-                cy="14"
-                r="11"
-                fill="none"
-                stroke="var(--color-surface3)"
-                stroke-width="2.5"
-              />
-              <circle
-                cx="14"
-                cy="14"
-                r="11"
-                fill="none"
-                stroke="var(--color-accent)"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                :stroke-dasharray="ringDash(item.progress)"
-              />
-            </svg>
-          </div>
-          <div v-else-if="item.phase === 'analyzing'" class="um__overlay um__overlay--analyzing">
-            <LSpinner :size="22" color="var(--cat-character)" />
-          </div>
-          <div v-else-if="item.phase === 'queued'" class="um__overlay um__overlay--queued">
-            <LIcon name="more" :size="20" />
-          </div>
-          <div v-else-if="item.phase === 'error'" class="um__overlay um__overlay--error">
-            <LIcon name="x" :size="20" :stroke="2" />
-          </div>
-          <div v-else-if="item.phase === 'duplicate'" class="um__overlay um__overlay--duplicate">
-            <LIcon name="picture" :size="18" :stroke="2" />
-          </div>
-          <div v-else-if="item.phase === 'missing'" class="um__overlay um__overlay--duplicate">
-            <LIcon name="search" :size="18" :stroke="2" />
+          <div class="um__picture one-layer">
+            <img v-if="item.previewUrl" :src="item.previewUrl" alt="" class="um__thumb-img" />
+            <div v-if="item.phase === 'uploading'" class="um__overlay um__overlay--upload">
+              <svg width="28" height="28" viewBox="0 0 28 28" class="um__ring">
+                <circle
+                  cx="14"
+                  cy="14"
+                  r="11"
+                  fill="none"
+                  stroke="var(--color-surface3)"
+                  stroke-width="2.5"
+                />
+                <circle
+                  cx="14"
+                  cy="14"
+                  r="11"
+                  fill="none"
+                  stroke="var(--color-accent)"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  :stroke-dasharray="ringDash(item.progress)"
+                />
+              </svg>
+            </div>
+            <div v-else-if="item.phase === 'analyzing'" class="um__overlay um__overlay--analyzing">
+              <LSpinner :size="22" color="var(--cat-character)" />
+            </div>
+            <div v-else-if="item.phase === 'queued'" class="um__overlay um__overlay--queued">
+              <LIcon name="more" :size="20" />
+            </div>
+            <div v-else-if="item.phase === 'error'" class="um__overlay um__overlay--error">
+              <LIcon name="x" :size="20" :stroke="2" />
+            </div>
+            <div v-else-if="item.phase === 'duplicate'" class="um__overlay um__overlay--duplicate">
+              <LIcon name="picture" :size="18" :stroke="2" />
+            </div>
+            <div v-else-if="item.phase === 'missing'" class="um__overlay um__overlay--duplicate">
+              <LIcon name="search" :size="18" :stroke="2" />
+            </div>
           </div>
         </div>
 
@@ -401,6 +405,10 @@ async function confirmDelete(): Promise<void> {
   border-radius: var(--radius-s);
   overflow: hidden;
   flex-shrink: 0;
+}
+.um__picture {
+  position: absolute;
+  inset: 0;
 }
 .um__thumb-img {
   position: absolute;

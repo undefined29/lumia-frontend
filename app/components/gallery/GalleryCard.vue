@@ -215,14 +215,29 @@ function onTouchCancel(): void {
     @touchend="onTouchEnd"
     @touchcancel.passive="onTouchCancel"
   >
-    <LImage
-      :src="image.thumbUrl || null"
-      :hue="image.hue"
-      :alt="metaLabel || orderedTags.map((tag) => tag.name).join(', ')"
-      :aspect-ratio="aspectRatio"
-      variant="card"
-      :cover="true"
-    />
+    <span class="gcard__picture one-layer">
+      <LImage
+        :src="image.thumbUrl || null"
+        :hue="image.hue"
+        :alt="metaLabel || orderedTags.map((tag) => tag.name).join(', ')"
+        :aspect-ratio="aspectRatio"
+        variant="card"
+        :cover="true"
+      />
+
+      <span v-if="labels !== 'never'" class="gcard__tags">
+        <LTagChip
+          v-for="tag in visibleTags"
+          :key="tag.name"
+          :category="tag.category"
+          :color="tag.color"
+          size="sm"
+        >
+          {{ tag.name }}
+        </LTagChip>
+        <span v-if="overflowCount > 0" class="gcard__more mono">+{{ overflowCount }}</span>
+      </span>
+    </span>
 
     <button
       type="button"
@@ -251,19 +266,6 @@ function onTouchCancel(): void {
     <span v-if="metaLabel && labels !== 'never' && tagLimit > 1" class="gcard__meta mono">{{
       metaLabel
     }}</span>
-
-    <div v-if="labels !== 'never'" class="gcard__tags">
-      <LTagChip
-        v-for="tag in visibleTags"
-        :key="tag.name"
-        :category="tag.category"
-        :color="tag.color"
-        size="sm"
-      >
-        {{ tag.name }}
-      </LTagChip>
-      <span v-if="overflowCount > 0" class="gcard__more mono">+{{ overflowCount }}</span>
-    </div>
   </NuxtLink>
 </template>
 
@@ -297,6 +299,11 @@ function onTouchCancel(): void {
     0 0 0 2px var(--color-accent);
 }
 
+.gcard__picture {
+  display: block;
+  position: relative;
+  height: 100%;
+}
 .gcard__check {
   position: absolute;
   top: 8px;

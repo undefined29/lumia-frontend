@@ -223,6 +223,11 @@ watch(
 )
 
 const view = computed(() => data.value)
+
+const viewerOpen = ref(false)
+watch(status, (now) => {
+  if (now === 'error') viewerOpen.value = false
+})
 // Stepping to an image that is not cached yet keeps the current one on screen
 // (with a spinner) until the new one arrives, so the change still animates
 // instead of dropping the whole page to its skeleton.
@@ -560,7 +565,7 @@ const { copyImage } = useCopyImage()
 function onCopyKey(e: KeyboardEvent): void {
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.code !== 'KeyC' || e.repeat) return
   if (isTypingTarget(e.target) || window.getSelection()?.toString()) return
-  if (!view.value || document.querySelector('[role="dialog"]')) return
+  if (!view.value || document.querySelector('[role="dialog"]:not(.viewer)')) return
   e.preventDefault()
   void copyImage(view.value)
 }
@@ -607,6 +612,11 @@ async function confirmDelete(): Promise<void> {
 
 // Only straight back to the gallery: after anything else it starts from the top.
 onBeforeRouteLeave((to) => {
+  // "Back" on a phone closes the enlarged image first.
+  if (viewerOpen.value && !to.path.includes('/login')) {
+    viewerOpen.value = false
+    return false
+  }
   galleryNav.returnTo = to.path.replace(/\/$/, '') === localePath('/') ? id.value : null
 })
 
@@ -824,6 +834,7 @@ useSeoMeta({
               class="ip__frame-slot"
               :class="{ 'ip__frame-slot--drag': dragging }"
               :style="{ '--drag-x': `${dragX}px` }"
+              @enlarge="viewerOpen = true"
             />
           </Transition>
 
@@ -831,6 +842,17 @@ useSeoMeta({
           <Transition name="ip-fade" type="transition">
             <LSpinner v-if="switching" :size="22" class="ip__switching" />
           </Transition>
+
+          <button
+            v-if="view.url"
+            type="button"
+            class="ip__step ip__enlarge"
+            :aria-label="t('image.enlarge')"
+            :title="t('image.enlarge')"
+            @click="viewerOpen = true"
+          >
+            <LIcon name="expand" :size="17" />
+          </button>
 
           <div class="ip__pill mono">
             <span>{{ padId(view.id) }}</span>
@@ -943,6 +965,16 @@ useSeoMeta({
         </aside>
       </div>
     </LAsyncState>
+
+    <ImageViewer
+      v-if="view?.url"
+      :open="viewerOpen"
+      :view="view"
+      :has-prev="!!prevId"
+      :has-next="!!nextId"
+      @step="$event === 'prev' ? goPrev() : goNext()"
+      @close="viewerOpen = false"
+    />
 
     <TagEditModal
       :tag="tagEditing"
@@ -1236,6 +1268,19 @@ useSeoMeta({
     left: 8px;
   }
   .ip__step--next {
+    right: 8px;
+  }
+}
+.ip__enlarge {
+  top: auto;
+  right: 16px;
+  bottom: 14px;
+  width: 38px;
+  height: 38px;
+  margin: 0;
+}
+@media (max-width: 768px) {
+  .ip__enlarge {
     right: 8px;
   }
 }

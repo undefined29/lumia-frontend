@@ -446,7 +446,12 @@
     "copyImage": "Bild kopieren",
     "copying": "Bild wird kopiert…",
     "imageCopied": "Bild kopiert",
-    "imageNotCopied": "Das Bild konnte nicht kopiert werden"
+    "imageNotCopied": "Das Bild konnte nicht kopiert werden",
+    "enlarge": "Vergrößern",
+    "viewer": "Bildansicht",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "zoomFit": "An Bildschirm anpassen"
   },
   "tagEdit": {
     "title": "Tag bearbeiten",

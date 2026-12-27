@@ -446,7 +446,12 @@
     "copyImage": "Copy image",
     "copying": "Copying the image…",
     "imageCopied": "Image copied",
-    "imageNotCopied": "Couldn't copy the image"
+    "imageNotCopied": "Couldn't copy the image",
+    "enlarge": "Enlarge",
+    "viewer": "Image viewer",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomFit": "Fit to screen"
   },
   "tagEdit": {
     "title": "Edit tag",

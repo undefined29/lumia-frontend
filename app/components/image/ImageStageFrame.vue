@@ -8,6 +8,7 @@ import { hueGradient } from '~/utils/hue'
 // the next image, the outgoing one keeps its loaded state instead of flashing
 // back to the placeholder.
 defineProps<{ view: ImageView }>()
+const emit = defineEmits<{ enlarge: [] }>()
 
 const fullEl = ref<HTMLImageElement | null>(null)
 const fullLoaded = ref(false)
@@ -40,6 +41,7 @@ onMounted(() => {
         decoding="async"
         :draggable="false"
         @load="fullLoaded = true"
+        @click="emit('enlarge')"
       />
     </template>
     <div
@@ -72,6 +74,7 @@ onMounted(() => {
   border-radius: var(--radius-m);
 }
 .isf__img--full {
+  cursor: zoom-in;
   box-shadow: var(--shadow-modal);
   opacity: 0;
   transition: opacity 0.5s var(--ease-out);

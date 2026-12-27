@@ -89,18 +89,16 @@ watch(stage, (el) => {
 
 const loaded = ref(false)
 const failed = ref(false)
-watch(
-  () => [props.view.id, props.open],
-  () => {
-    loaded.value = false
-    failed.value = false
-    held.value = false
-    // Known before the first frame, so that opening does not start from another size.
-    const { clientWidth: w, clientHeight: h } = document.documentElement
-    box.value = { w, h }
-    toFit()
-  },
-)
+// Two sources, not one list: the same image with fresh data must not start over.
+watch([() => props.view.id, () => props.open], () => {
+  loaded.value = false
+  failed.value = false
+  held.value = false
+  // Known before the first frame, so that opening does not start from another size.
+  const { clientWidth: w, clientHeight: h } = document.documentElement
+  box.value = { w, h }
+  toFit()
+})
 
 const frameStyle = computed(() => ({
   width: `${props.view.width}px`,
@@ -316,7 +314,9 @@ onUnmounted(() => {
           </Transition>
         </div>
 
-        <LSpinner v-if="!loaded && !failed" :size="22" color="#fff" class="viewer__spinner" />
+        <span v-if="!loaded && !failed" class="viewer__spinner">
+          <LSpinner :size="22" color="#fff" />
+        </span>
 
         <button
           type="button"
@@ -461,10 +461,17 @@ onUnmounted(() => {
 }
 
 .viewer__spinner {
+  /* Not for a file that is there at once. */
+  animation: viewer-late 0.2s 0.35s both;
   position: absolute;
   top: 25px;
   left: 25px;
   pointer-events: none;
+}
+@keyframes viewer-late {
+  from {
+    opacity: 0;
+  }
 }
 .viewer__btn {
   display: inline-flex;
